@@ -12,6 +12,10 @@ export function widgetSummary(type: string, d: Record<string, any>): string {
     }
     case "filebrowser":
       return `${fmtBytes(d.usedBytes)} of ${fmtBytes(d.totalBytes)} (${d.percent}%)`;
+    case "prometheus":
+      return ((d.values ?? []) as { label: string; text: string; unit?: string }[]).map((v) => `${v.label} ${v.text}${v.text !== "–" && v.unit ? (/^[%°]/.test(v.unit) ? v.unit : ` ${v.unit}`) : ""}`).join(" · ");
+    case "airquality":
+      return [`AQI ${d.aqi} ${String(d.category ?? "").toLowerCase()}`, `PM2.5 ${d.pm25}`, `PM10 ${d.pm10}`, d.usAqi != null ? `US AQI ${d.usAqi}` : ""].filter(Boolean).join(" · ");
     case "qbittorrent":
       return `↓ ${fmtRate(d.downloadBytesPerSec)} ↑ ${fmtRate(d.uploadBytesPerSec)} · ${d.leech} leech · ${d.seed} seed`;
     default:
@@ -29,5 +33,7 @@ export function WidgetLine({ w }: { w: WidgetResponse | null }) {
   if (w.state === "error") return <span className="wline err" title={w.error?.message}>{HINTS[w.error?.code ?? ""] ?? "error"}</span>;
   const text = w.data ? widgetSummary(w.type, w.data) : "";
   if (w.state === "stale") return <span className="wline stale" title={`${text} · ${w.error?.message ?? "stale"}`}>{text} · stale</span>;
-  return <span className="wline" title={text}>{text}</span>;
+  // Air quality colours its line by band (ok / warn / bad) so a bad day stands out on the dashboard.
+  const band = w.type === "airquality" && typeof w.data?.band === "string" ? ` band-${w.data.band}` : "";
+  return <span className={`wline${band}`} title={text}>{text}</span>;
 }
