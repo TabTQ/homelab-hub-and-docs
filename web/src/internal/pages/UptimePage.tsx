@@ -43,7 +43,7 @@ export default function UptimePage({ view, statuses, onUnauthorized }: { view: D
           <div className="eyebrow">Last {WINDOWS.find(([h]) => h === hours)?.[1]} · {rows.length} monitored</div>
           <h1 className="display">Uptime</h1>
         </div>
-        <div className="up-avg" aria-hidden="true"><div className="eyebrow">Average up</div><div className="num">{percent(overall == null ? null : Math.round(overall * 10) / 10)}</div></div>
+        <div className="power" aria-hidden="true"><div className="eyebrow">Average up</div><div className="num">{percent(overall == null ? null : Math.round(overall * 10) / 10)}</div></div>
       </div>
       <p className="sub">Every status light, worst first. Only changes are stored (a few rows a day), kept for 30 days. Unknown time, such as a restart of the hub, counts as neither up nor down.</p>
       <div className="dash-bar">

@@ -670,6 +670,5 @@ td.after.accent { color: var(--accent); }
 .up-seg { height: 100%; min-width: 1px; background: var(--off); opacity: 0.35; }
 .up-seg.up { background: var(--ok); opacity: 0.85; } .up-seg.degraded { background: var(--warn); opacity: 0.9; } .up-seg.down { background: var(--bad); opacity: 1; }
 @media (max-width: 640px) { .up-row { grid-template-columns: 14px 1fr auto; } .up-row .up-bar { grid-column: 1 / -1; order: 4; } }
-.up-avg { text-align: right; } .up-avg .num { font: 600 28px var(--f-display, var(--f-body)); font-variant-numeric: tabular-nums; }
 /* Air quality widget line (v2) */
 .wline.band-ok { color: var(--ok); } .wline.band-warn { color: var(--warn); } .wline.band-bad { color: var(--bad); font-weight: 600; }

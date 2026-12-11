@@ -335,7 +335,7 @@ export function ExportDialog({ month, today, filter = NO_FILTER, people: known =
   const s = preview?.statement;
   const line = (ts: Transfer[], verb: string) => ts.map((t) => `${nameOf(people, t.fromId)} ${verb} ${nameOf(people, t.toId)} ${formatRupees(t.paise)}`).join(" · ");
   return (
-    <Sheet title={isFiltered(filter) ? "Export this view" : "Export PDF"} onClose={onClose} actions={(
+    <Sheet title={isFiltered(filter) ? "Export this view" : "Export"} onClose={onClose} actions={(
       <>
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!range || busy} title="A flat table for a spreadsheet: one row per entry, one share column per person" onClick={async () => { const f = await get("csv"); if (f) download(f); }}>CSV</button>

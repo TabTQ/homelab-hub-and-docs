@@ -57,7 +57,10 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
 
 **Dashboard** (`hub-internal`)
 - Groups of service tiles (nested groups allowed) with live up/down status (TCP, HTTP, or ICMP ping), pushed to the browser over Server-Sent Events.
-- Widgets: host resources (CPU, memory, disk, temperature, uptime, network), Proxmox VE, Proxmox Backup Server, File Browser, qBittorrent.
+- Widgets: host resources (CPU, memory, disk, temperature, uptime, network), Proxmox VE, Proxmox Backup Server, File Browser, qBittorrent,
+  **Prometheus** (up to six PromQL numbers on one line) and **outdoor air quality** (India's AQI from PM2.5/PM10, with the US AQI, via Open-Meteo, no key).
+- **Uptime page**: every status light's uptime %, outages and a timeline for the last 24 hours, 7 days or 30 days. Only changes are stored.
+- **Alerts**: a message to ntfy (or any webhook) when a light has been down for a while, and another when it is back.
 - Quick actions and a `Ctrl+K` command palette across services, actions and pages. Light and dark themes.
 - Tiles have fixed, consistent sizes (plain tile / widget tile), one-line names, and adapt to the screen width.
 
@@ -358,9 +361,25 @@ groups:
           node: pve
           username: "root@pam!homepage"
           password: "${secret:PVE_PASSWORD}"   # never plaintext
+      - name: Prometheus
+        href: http://192.168.10.110:9090
+        widget:
+          type: prometheus
+          url: http://192.168.10.110:9090        # username/password optional (basic auth behind a proxy)
+          queries:
+            - {label: CPU,  query: '100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100', unit: "%"}
+            - {label: Temp, query: 'max(node_hwmon_temp_celsius)', unit: "°C"}
+      - name: Air outside
+        widget: {type: airquality, latitude: 28.61, longitude: 77.21}   # no key; refreshed every 10 minutes
       - name: Power
         items:                                # nested group
           - {name: Wake NAS, action: wake-nas}
+
+alerts:                                     # optional
+  url: "https://ntfy.sh/${secret:NTFY_TOPIC}"  # any http(s) address; the topic is a secret in practice
+  format: ntfy                              # ntfy (default) | json (event, name, message, downSeconds)
+  after: 60                                 # seconds a light must stay down before a message (0..3600)
+  recovery: true                            # also say when it is back
 
 actions:
   - {id: wake-nas, label: Wake NAS, type: wol, mac: "AA:BB:CC:DD:EE:FF", status: {icmp: 192.168.10.50}}
@@ -369,7 +388,9 @@ actions:
 ```
 
 - Status checks: `tcp: host:port`, `http: url` (optional `expect:` status code, `tls:`), `icmp: host`.
-- Widget types: `resources`, `search`, `proxmox`, `proxmoxbackupserver`, `filebrowser`, `qbittorrent`.
+- Widget types: `resources`, `search`, `proxmox`, `proxmoxbackupserver`, `filebrowser`, `qbittorrent`, `prometheus`, `airquality`.
+- Air quality numbers are a model estimate for the coordinates (Open-Meteo, CAMS), not a station. The AQI shown is India's CPCB scale worked
+  out from the *current* PM2.5 and PM10 (the official index uses 24-hour averages), so treat it as a guide for "windows shut, purifier on".
 - Action types: `wol`, `proxmox-node` (`shutdown` | `reboot`), `proxmox-guest` (`lxc` | `qemu`).
 - Unknown keys, bad URLs, duplicate action ids, actions referenced but missing, and plaintext credentials are reported with line numbers.
 - Optional `machines:` groups the dashboard by the host, VM or container each service runs on. The dashboard has a "By machine / By group"
@@ -508,7 +529,8 @@ Everything under `/api` (except `/api/auth/*` and legacy routes) needs a session
 | Area | Routes |
 |---|---|
 | Auth | `GET /api/auth/status`, `POST /api/auth/login`, `POST /api/auth/logout` |
-| Dashboard | `GET /api/dashboard`, `GET /api/status`, `POST /api/status/refresh`, SSE stream of status changes |
+| Dashboard | `GET /api/dashboard`, `GET /api/status`, `POST /api/status/refresh`, SSE stream of status changes, `GET /api/status/history?hours=1..720` (uptime %, outages, timeline per light) |
+| Alerts | `GET /api/alerts` (configured?, last 20 messages, never the address), `POST /api/admin/alerts/test` |
 | Widgets | `GET /api/widgets/item/{id}`, `GET /api/widgets/info/{type}` |
 | Actions | `POST /api/actions/{id}/prepare`, `POST /api/actions/{id}/confirm`, `GET /api/actions/tasks/{upid}` |
 | Config | `GET/PUT /api/admin/config`, `POST /api/admin/config/validate`, `GET /api/admin/config/versions`, `POST .../versions/{id}/restore` |
@@ -516,7 +538,7 @@ Everything under `/api` (except `/api/auth/*` and legacy routes) needs a session
 | Backups | `GET/POST /api/admin/backups` |
 | Terminal | `GET /api/admin/terminal/config`, `POST /api/admin/terminal/sessions` (step-up, returns a ticket), `GET /api/admin/terminal/audit`, WebSocket `/api/admin/terminal/ws` |
 | Docker | `GET /api/admin/docker/config`, per host `GET .../hosts/{id}/containers`, `.../stats`, `.../networks`, `.../containers/{cid}/logs?tail=`, `.../logs/stream` (SSE), `POST .../containers/{cid}/{start\|stop\|restart\|remove\|update}/prepare`, stacks `GET/POST .../hosts/{id}/stacks`, `GET/PUT .../stacks/{name}`, `GET .../stacks/{name}/versions`, `POST .../stacks/{name}/{deploy\|pull\|stop\|down\|delete}/prepare[?volumes=true]`, `POST .../hosts/{id}/run/prepare`, then `POST /api/admin/docker/confirm` `{token, typed}`; `GET .../jobs/{id}`, `GET .../jobs`, `GET .../audit` |
-| Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`. All amounts are integer paise. |
+| Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`, `GET .../export.csv?from&to` (one row per entry, one share column per person, formula-safe). All amounts are integer paise. |
 | Legacy (open) | `GET /wake/mac/{mac}`, `POST /wake`, `GET/POST /toggle...`, `GET /node/{node}/shutdown`, `GET /node/{node}/reboot` |
 | Public (`hub-public`, on the Docs LXC) | `GET /api/public/portfolio`, `GET /api/public/health` |
 

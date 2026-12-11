@@ -12,7 +12,8 @@
     "build:docs-public": "vite build --config vite.docs-public.config.ts && node scripts/check-public-bundle.mjs docs-public",
     "build:docs-internal": "vite build --config vite.docs-internal.config.ts && node scripts/check-docs-internal-bundle.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "review:mocks": "vitest run --config vitest.review.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
