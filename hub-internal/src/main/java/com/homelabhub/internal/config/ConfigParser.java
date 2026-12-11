@@ -633,11 +633,12 @@ public final class ConfigParser {
             if (m == null) {
                 return null;
             }
-            String type = oneOf(m, "type", p, true, "proxmox", "proxmoxbackupserver", "filebrowser", "qbittorrent");
+            String type = oneOf(m, "type", p, true, "proxmox", "proxmoxbackupserver", "filebrowser", "qbittorrent", "prometheus", "airquality");
             if (type == null) {
                 return null;
             }
-            String url = url(m, "url", p, true, false);
+            boolean air = type.equals("airquality");
+            String url = air && !m.map().containsKey("url") ? "https://air-quality-api.open-meteo.com" : url(m, "url", p, true, false);
             String tls = oneOf(m, "tls", p, false, "system", "insecure", "pinned");
             tls = tls == null ? "system" : tls;
             String fp = str(m, "fingerprint", p, false, 100);
@@ -651,18 +652,35 @@ public final class ConfigParser {
             if (tls.equals("pinned") && fp == null) {
                 err(p + ".tls", m.line(), "tls: pinned needs a 'fingerprint'.");
             }
-            Set<String> allowed = new LinkedHashSet<>(List.of("type", "url", "tls", "fingerprint", "username", "password"));
+            Set<String> allowed = new LinkedHashSet<>(List.of("type", "url", "tls", "fingerprint"));
+            Map<String, String> opts = new LinkedHashMap<>();
+            switch (type) {
+                case "airquality" -> {
+                    allowed.addAll(List.of("latitude", "longitude"));
+                    coordinate(m, "latitude", p, 90, opts);
+                    coordinate(m, "longitude", p, 180, opts);
+                }
+                case "prometheus" -> {
+                    // Prometheus usually needs no login; behind a proxy it may take basic auth.
+                    allowed.addAll(List.of("queries", "username", "password"));
+                    String user = str(m, "username", p, false, 200);
+                    if (user != null) {
+                        opts.put("username", user);
+                        credential(m, "password", p, true, opts);
+                    }
+                    promQueries(m, p, opts);
+                }
+                default -> {
+                    allowed.addAll(List.of("username", "password"));
+                    String user = str(m, "username", p, true, 200);
+                    if (user != null) {
+                        opts.put("username", user);
+                    }
+                    credential(m, "password", p, true, opts);
+                }
+            }
             if (type.equals("proxmox")) {
                 allowed.add("node");
-            }
-            known(m, p, allowed.toArray(new String[0]));
-            Map<String, String> opts = new LinkedHashMap<>();
-            String user = str(m, "username", p, true, 200);
-            if (user != null) {
-                opts.put("username", user);
-            }
-            credential(m, "password", p, true, opts);
-            if (type.equals("proxmox")) {
                 String node = str(m, "node", p, true, 63);
                 if (node != null && !NODE.matcher(node).matches()) {
                     err(p + ".node", m.map().get("node").line(), "'node' must be a Proxmox node name such as pve.");
@@ -670,7 +688,58 @@ public final class ConfigParser {
                     opts.put("node", node);
                 }
             }
+            known(m, p, allowed.toArray(new String[0]));
             return url == null ? null : new WidgetSpec(type, url, tls, fp, opts);
+        }
+
+        /** A decimal latitude/longitude within +-limit, kept as text. */
+        void coordinate(M m, String key, String p, double limit, Map<String, String> into) {
+            String v = str(m, key, p, true, 20);
+            if (v == null) {
+                return;
+            }
+            try {
+                double d = Double.parseDouble(v);
+                if (Double.isFinite(d) && Math.abs(d) <= limit) {
+                    into.put(key, Double.toString(d));
+                    return;
+                }
+            } catch (NumberFormatException ignored) {
+                // falls through
+            }
+            err(YamlTree.join(p, key), m.map().get(key).line(), "'" + key + "' must be a number from -" + (int) limit + " to " + (int) limit + ", such as 28.61.");
+        }
+
+        /** queries: 1..6 of {label, query, unit}, stored as q0.label, q0.query, q0.unit. */
+        void promQueries(M m, String p, Map<String, String> into) {
+            N n = m.map().get("queries");
+            String qp = YamlTree.join(p, "queries");
+            if (n == null) {
+                err(qp, m.line(), "'queries' is required: a list of {label, query}.");
+                return;
+            }
+            if (!(n instanceof L l) || l.items().isEmpty() || l.items().size() > 6) {
+                err(qp, n.line(), "'queries' must be a list of 1 to 6 entries such as {label: CPU, query: \"...\", unit: \"%\"}.");
+                return;
+            }
+            for (int i = 0; i < l.items().size(); i++) {
+                String ip = qp + "[" + i + "]";
+                M q = map(l.items().get(i), ip);
+                if (q == null) {
+                    continue;
+                }
+                known(q, ip, "label", "query", "unit");
+                String label = str(q, "label", ip, true, 30);
+                String query = str(q, "query", ip, true, 400);
+                String unit = str(q, "unit", ip, false, 8);
+                if (label != null && query != null) {
+                    into.put("q" + i + ".label", label);
+                    into.put("q" + i + ".query", query);
+                    if (unit != null) {
+                        into.put("q" + i + ".unit", unit);
+                    }
+                }
+            }
         }
 
         /** Keeps a valid ${secret:NAME}. A literal value is reported by scanPlaintextCredentials, wherever it appears. */

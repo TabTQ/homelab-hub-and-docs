@@ -30,6 +30,7 @@ public class WidgetService {
 
     private static final Logger log = LoggerFactory.getLogger(WidgetService.class);
     private static final Duration MAX_STALE = Duration.ofMinutes(10);
+    private static final Duration AIR_TTL = Duration.ofMinutes(10);
 
     private record Cached(Map<String, Object> data, Instant fetchedAt) {}
 
@@ -94,12 +95,21 @@ public class WidgetService {
         return clients.computeIfAbsent(key, k -> new WidgetHttp(s, Duration.ofSeconds(3), Duration.ofSeconds(8)));
     }
 
+    /** Outdoor air changes hourly and Open-Meteo is a free public service: ask it at most every 10 minutes. */
+    private Duration ttlFor(String type) {
+        return type.equals("airquality") && ttl.compareTo(AIR_TTL) < 0 ? AIR_TTL : ttl;
+    }
+
+    private static Duration staleFor(String type) {
+        return type.equals("airquality") ? Duration.ofHours(2) : MAX_STALE;
+    }
+
     private Map<String, Object> cached(String key, String type, java.util.function.Supplier<Map<String, Object>> fetch) {
         Object lock = locks.computeIfAbsent(key, k -> new Object());
         synchronized (lock) { // single flight: concurrent browsers share one upstream call
             Instant now = clock.instant();
             Cached c = cache.get(key);
-            if (c != null && Duration.between(c.fetchedAt(), now).compareTo(ttl) < 0) {
+            if (c != null && Duration.between(c.fetchedAt(), now).compareTo(ttlFor(type)) < 0) {
                 return response("ok", type, c, null);
             }
             try {
@@ -117,7 +127,7 @@ public class WidgetService {
     }
 
     private Map<String, Object> failure(String key, String type, Cached last, Instant now, WidgetException.Code code, String message) {
-        if (last != null && Duration.between(last.fetchedAt(), now).compareTo(MAX_STALE) < 0) {
+        if (last != null && Duration.between(last.fetchedAt(), now).compareTo(staleFor(type)) < 0) {
             return response("stale", type, last, Map.of("code", code.name().toLowerCase(), "message", message));
         }
         cache.remove(key);
