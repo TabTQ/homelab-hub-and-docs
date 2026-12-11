@@ -79,6 +79,7 @@ class StatusHistoryTest {
 
     @Test
     void onlyChangesAreWrittenAndTheApiReportsEveryLight() throws Exception {
+        jdbc.sql("DELETE FROM status_event").update(); // other tests share this database
         store.save("""
                 version: 1
                 groups:
@@ -107,5 +108,25 @@ class StatusHistoryTest {
         assertThat(items.get("item:g0.2").get("segments").get(items.get("item:g0.2").get("segments").size() - 1).get("state").asText()).isEqualTo("DOWN");
         assertThat(mvc.perform(get("/api/status/history?hours=0").with(user("admin"))).andReturn().getResponse().getStatus()).isEqualTo(422);
         assertThat(mvc.perform(get("/api/status/history?hours=721").with(user("admin"))).andReturn().getResponse().getStatus()).isEqualTo(422);
+    }
+
+    @Test
+    void readingsTakenBeforeTheAppWasReadyAreRecordedOnceItIs() {
+        store.save("""
+                version: 1
+                groups:
+                  - name: G
+                    items:
+                      - {name: Early, status: {tcp: "early.lan:22"}}
+                actions: []
+                """, store.state().sha256(), "ui", null);
+        when(checker.run(any())).thenReturn(CheckResult.up(3));
+        status.runRound();
+        jdbc.sql("DELETE FROM status_event").update(); // as if the listener had missed that first round
+        StatusHistory fresh = new StatusHistory(jdbc, java.time.Clock.systemUTC(), status, 30);
+        fresh.catchUp();
+        fresh.catchUp(); // a repeat changes nothing
+        List<String> rows = jdbc.sql("SELECT state FROM status_event").query(String.class).list();
+        assertThat(rows).containsExactly("UP");
     }
 }

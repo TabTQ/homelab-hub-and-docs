@@ -34,13 +34,16 @@ public class StatusHistory {
 
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final com.homelabhub.internal.status.StatusService status;
     private final Duration retention;
     private final Map<String, State> last = new ConcurrentHashMap<>();
     private volatile long lastPrune;
 
-    public StatusHistory(JdbcClient jdbc, Clock clock, @Value("${hub.history.retention-days:30}") int retentionDays) {
+    public StatusHistory(JdbcClient jdbc, Clock clock, com.homelabhub.internal.status.StatusService status,
+                         @Value("${hub.history.retention-days:30}") int retentionDays) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.status = status;
         this.retention = Duration.ofDays(Math.max(1, retentionDays));
     }
 
@@ -61,6 +64,23 @@ public class StatusHistory {
             prune();
         } catch (RuntimeException ex) {
             log.warn("Could not record a status change: {}", ex.getMessage());
+        }
+    }
+
+    /**
+     * The first status round can finish while the app is still starting, before this listener is registered, and that
+     * first reading would be lost. Once the app is ready, record whatever the lights show now (repeats are skipped).
+     */
+    @EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void catchUp() {
+        for (String id : status.ids()) {
+            Map<String, Object> v = status.viewOf(id);
+            if (v == null || v.get("state") == null || "unknown".equals(v.get("state"))) {
+                continue;
+            }
+            Instant at = v.get("since") instanceof String s ? Instant.parse(s) : clock.instant();
+            onChange(new StatusChanged(id, status.keyOf(id), null, State.valueOf(v.get("state").toString().toUpperCase()),
+                    (String) v.get("detail"), at));
         }
     }
 
