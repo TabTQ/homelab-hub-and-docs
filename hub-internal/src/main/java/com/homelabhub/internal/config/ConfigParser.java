@@ -251,7 +251,7 @@ public final class ConfigParser {
         // ---- document ---------------------------------------------------------------------------------------
 
         DashboardConfig readRoot(M root) {
-            known(root, "", "version", "title", "theme", "widgets", "pinned", "groups", "actions", "defaults", "terminals", "dockerHosts", "docs", "machines");
+            known(root, "", "version", "title", "theme", "widgets", "pinned", "groups", "actions", "defaults", "terminals", "dockerHosts", "docs", "machines", "alerts");
             Integer version = integer(root, "version", "", 1, 1);
             if (version == null && !root.map().containsKey("version")) {
                 err("version", root.line(), "'version: 1' is required.");
@@ -315,7 +315,44 @@ public final class ConfigParser {
             String docsUrl = readDocsUrl(root);
             String portfolioUrl = readPortfolioUrl(root);
             return new DashboardConfig(title == null ? "Homelab" : title, theme, widgets, pinned, groups, actions, defaults, terminals,
-                    dockerHosts, docsUrl, portfolioUrl, machines);
+                    dockerHosts, docsUrl, portfolioUrl, machines, readAlerts(root));
+        }
+
+        /** alerts: {url, format, after, recovery}. The url may contain ${secret:NAME}; it is checked with each reference stood in for. */
+        Alerts readAlerts(M root) {
+            N n = root.map().get("alerts");
+            if (n == null) {
+                return null;
+            }
+            M m = map(n, "alerts");
+            if (m == null) {
+                return null;
+            }
+            known(m, "alerts", "url", "format", "after", "recovery");
+            String raw = str(m, "url", "alerts", true, 500);
+            if (raw == null) {
+                return null;
+            }
+            int line = m.map().get("url").line();
+            String probe = SECRET_REF_ANYWHERE.matcher(raw).replaceAll("x");
+            if (probe.equals("x")) {
+                probe = "https://x/"; // the whole url is a secret: its shape is checked when it is used
+            }
+            try {
+                URI u = new URI(probe);
+                String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+                if (!(scheme.equals("http") || scheme.equals("https")) || u.getHost() == null || u.getHost().isEmpty()) {
+                    err("alerts.url", line, "'url' must be an http:// or https:// address, such as https://ntfy.sh/${secret:NTFY_TOPIC}.");
+                    return null;
+                }
+            } catch (java.net.URISyntaxException e) {
+                err("alerts.url", line, "'url' is not a valid URL.");
+                return null;
+            }
+            String format = oneOf(m, "format", "alerts", false, "ntfy", "json");
+            Integer after = integer(m, "after", "alerts", 0, 3600);
+            Boolean recovery = bool(m, "recovery", "alerts");
+            return new Alerts(raw, format == null ? "ntfy" : format, after == null ? 60 : after, recovery == null || recovery);
         }
 
         /** docs: {url}: where the top bar's Docs link goes (docs plan D-L2). Only a link: the hub never calls it. */

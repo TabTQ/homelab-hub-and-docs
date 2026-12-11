@@ -19,7 +19,16 @@ public record DashboardConfig(
         /** docs.portfolioUrl: the public portfolio's address, a plain link on the dashboard card (null = none). */
         String portfolioUrl,
         /** machines: the hosts, VMs and containers that services run on, in file order (empty when not configured). */
-        List<Machine> machines) {
+        List<Machine> machines,
+        /** alerts: where to send a message when a status light goes down and comes back (null = no alerts). */
+        Alerts alerts) {
+
+    /**
+     * A push target for down/recovery messages. {@code url} may hold ${secret:NAME} (an ntfy topic is a password in
+     * practice) and is resolved only when a message is sent. {@code format} is "ntfy" (plain text plus Title/Priority/Tags
+     * headers) or "json" (a small JSON body for Home Assistant, Discord bridges and the like).
+     */
+    public record Alerts(String url, String format, int afterSeconds, boolean recovery) {}
 
     /**
      * A machine services can be grouped under. {@code parent} is the id of the machine it runs inside (one level only) or
