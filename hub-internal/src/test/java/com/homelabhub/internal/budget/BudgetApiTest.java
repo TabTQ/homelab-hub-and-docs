@@ -494,12 +494,47 @@ class BudgetApiTest {
         assertThat(send(get(B + "/export.pdf?from=2026-09-20&to=2026-08-10"), null).status()).isEqualTo(422);
     }
 
+    @Test
+    void theCsvExportIsAFlatTableWithOneShareColumnPerPersonAndNoFormulas() throws Exception {
+        long[] p = reference();
+        ok(post(B + "/settlements"), Map.of("fromId", p[1], "toId", p[0], "amountPaise", 30000, "date", "2026-09-25", "note", "UPI, part"));
+        long x = person("=HYPERLINK(evil)");
+        ok(post(B + "/expenses"), expense("+cmd|' /C calc'!A0", 1000, x, "2026-09", 2, List.of(x)));
+        Res r = send(get(B + "/export.csv?from=2026-09-01&to=2026-09-30"), null);
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(r.raw().getContentType()).startsWith("text/csv");
+        assertThat(r.raw().getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"budget-2026-09.csv\"");
+        assertThat(r.raw().getHeader("Cache-Control")).isEqualTo("no-store");
+        String csv = new String(r.raw().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        String[] lines = csv.replace("\uFEFF", "").split("\r\n");
+        assertThat(lines[0]).startsWith("type,date,day_set,description,amount_inr,paid_by,paid_to,share_");
+        assertThat(lines[0]).contains("share_Anu", "share_Ravi", "share_=HYPERLINK(evil)"); // starts with "share_", so never a formula
+        assertThat(csv).contains("expense,", ",'+cmd|' /C calc'!A0,10.00,'=HYPERLINK(evil),").doesNotContain(",=HYPERLINK", ",+cmd");
+        assertThat(lines).contains("payment,2026-09-25,true,\"UPI, part\",300.00,Ravi,Anu,,,,");
+        assertThat(java.util.Arrays.stream(lines).filter(l -> l.startsWith("expense,")).count()).isGreaterThan(3);
+        assertThat(send(get(B + "/export.csv?from=2026-09-20&to=2026-08-10"), null).status()).isEqualTo(422);
+        assertThat(send(get(B + "/export.csv?from=2026-08-10&to=2026-09-20"), null).raw().getHeader("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"budget-2026-08-10_to_2026-09-20.csv\"");
+    }
+
+    @Test
+    void csvCellsAreQuotedAndFormulaSafe() {
+        assertThat(BudgetCsv.cell("plain")).isEqualTo("plain");
+        assertThat(BudgetCsv.cell("a,b")).isEqualTo("\"a,b\"");
+        assertThat(BudgetCsv.cell("say \"hi\"")).isEqualTo("\"say \"\"hi\"\"\"");
+        assertThat(BudgetCsv.cell("=1+1")).isEqualTo("'=1+1");
+        assertThat(BudgetCsv.cell("@SUM(A1)")).isEqualTo("'@SUM(A1)");
+        assertThat(BudgetCsv.cell("-12.50")).isEqualTo("-12.50");
+        assertThat(BudgetCsv.rupees(851750)).isEqualTo("8517.50");
+        assertThat(BudgetCsv.rupees(5)).isEqualTo("0.05");
+    }
+
     // ---------------------------------------------------------------- security and housekeeping
 
     @Test
     void everyRouteNeedsTheLoginAndWritesNeedCsrf() throws Exception {
         for (String path : List.of(B + "/people", B + "/recurring", B + "/history?to=2026-09", B + "/statement?from=2026-09-01&to=2026-09-30",
-                B + "/export.pdf?from=2026-09-01&to=2026-09-30")) {
+                B + "/export.pdf?from=2026-09-01&to=2026-09-30", B + "/export.csv?from=2026-09-01&to=2026-09-30")) {
             assertThat(mvc.perform(get(path)).andReturn().getResponse().getStatus()).as(path).isEqualTo(401);
         }
         for (String path : List.of(B + "/people", B + "/expenses", B + "/recurring", B + "/settlements", B + "/months/2026-09/open")) {

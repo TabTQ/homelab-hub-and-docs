@@ -233,6 +233,22 @@ class BudgetController {
         return new ResponseEntity<>(pdf, h, HttpStatus.OK);
     }
 
+    /** The same statement and filter as the PDF, as a flat CSV table (one row per entry, one share column per person). */
+    @GetMapping("/export.csv")
+    ResponseEntity<byte[]> exportCsv(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                     @RequestParam(required = false) String split, @RequestParam(required = false) String people) {
+        LocalDate[] r = BudgetService.range(from, to);
+        StatementFilter filter = StatementFilter.parse(split, people);
+        if (member() == null) {
+            ledger.materialise(YearMonth.from(r[1]));
+        }
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
+        h.setContentDisposition(ContentDisposition.attachment().filename(BudgetCsv.filename(r[0], r[1])).build());
+        h.setCacheControl(CacheControl.noStore());
+        return new ResponseEntity<>(BudgetCsv.render(ledger.statement(r[0], r[1]), filter), h, HttpStatus.OK);
+    }
+
     // ---------------------------------------------------------------- errors (same shapes as the portfolio editor)
 
     @ExceptionHandler(BudgetService.ValidationException.class)

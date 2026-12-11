@@ -18,19 +18,32 @@ const BudgetPage = lazy(() => import("./pages/BudgetPage"));
 const TerminalPage = lazy(() => import("./pages/TerminalPage"));
 // The Docker page is fetched only when opened, and its stack editor (CodeMirror) only when a stack is edited.
 const DockerPage = lazy(() => import("./pages/DockerPage"));
+// Uptime history: small, but nobody needs it on the first paint.
+const UptimePage = lazy(() => import("./pages/UptimePage"));
 // Member mode (a person with a Ledger login) is its own chunk, so the admin never downloads it and a member never downloads the admin pages.
 const MemberApp = lazy(() => import("./member/MemberApp"));
 
-type Route = "dashboard" | "config" | "budget" | "terminal" | "docker";
+/** Every page in one table: the hash, the nav label, and the feature flag that hides it. Nav, palette and routing all read it. */
+const PAGES = [
+  { route: "dashboard", title: "Dashboard" },
+  { route: "uptime", title: "Uptime" },
+  { route: "config", title: "Config" },
+  { route: "budget", title: "Budget" },
+  { route: "docker", title: "Docker", feature: "docker" },
+  { route: "terminal", title: "Terminal", feature: "terminal" },
+] as const;
+type Route = (typeof PAGES)[number]["route"];
+const hashOf = (r: Route) => (r === "dashboard" ? "#/" : `#/${r}`);
+function visiblePages(features: Record<string, boolean | undefined> | undefined) {
+  return PAGES.filter((p) => !("feature" in p) || !!features?.[p.feature]);
+}
 interface AuthStatus { authenticated: boolean; mode: "all" | "edit" | "none"; passwordConfigured: boolean }
 
 function useRoute(): [Route, (r: Route) => void] {
-  const parse = (): Route => (location.hash.startsWith("#/config") ? "config"
-    : location.hash.startsWith("#/budget") ? "budget" : location.hash.startsWith("#/terminal") ? "terminal"
-    : location.hash.startsWith("#/docker") ? "docker" : "dashboard");
+  const parse = (): Route => PAGES.find((p) => p.route !== "dashboard" && location.hash.startsWith(`#/${p.route}`))?.route ?? "dashboard";
   const [route, setRoute] = useState<Route>(parse);
   useEffect(() => { const h = () => setRoute(parse()); window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
-  return [route, (r) => { location.hash = r === "dashboard" ? "#/" : `#/${r}`; }];
+  return [route, (r) => { location.hash = hashOf(r); }];
 }
 
 function flatItems(entries: EntryView[]): { name: string; href: string | null; action: string | null }[] {
@@ -97,8 +110,8 @@ function Shell({ auth, onUnauthorized, onLogout }: { auth: AuthStatus; onUnautho
       <header className="top">
         <div className="brand"><Crest className="crest" />Homelab Hub</div>
         <nav className="nav" aria-label="Main">
-          {(["dashboard", "config", "budget", ...(dash.data?.features?.docker ? ["docker"] : []), ...(dash.data?.features?.terminal ? ["terminal"] : [])] as Route[]).map((r) => (
-            <a key={r} href={r === "dashboard" ? "#/" : `#/${r}`} aria-current={route === r ? "page" : undefined}>{r === "dashboard" ? "Dashboard" : r === "config" ? "Config" : r === "budget" ? "Budget" : r === "docker" ? "Docker" : "Terminal"}</a>
+          {visiblePages(dash.data?.features).map((p) => (
+            <a key={p.route} href={hashOf(p.route)} aria-current={route === p.route ? "page" : undefined}>{p.title}</a>
           ))}
           {dash.data?.docsUrl && <a href={dash.data.docsUrl} title="Docs (its own app, on the Docs LXC)">Docs</a>}
         </nav>
@@ -126,7 +139,7 @@ function Content({ route, go, header, dash, status, onUnauthorized, palette }: {
   const run = useRunAction();
   const view = dash.data;
   const items: PaletteItem[] = useMemo(() => {
-    const pages: PaletteItem[] = [["dashboard", "Dashboard"], ["config", "Config"], ["budget", "Budget"], ...(view?.features?.docker ? [["docker", "Docker"]] : []), ...(view?.features?.terminal ? [["terminal", "Terminal"]] : [])].map(([r, t]) => ({ group: "Pages", title: t, hint: "Go to", run: () => go(r as Route) }));
+    const pages: PaletteItem[] = visiblePages(view?.features).map((p) => ({ group: "Pages", title: p.title, hint: "Go to", run: () => go(p.route) }));
     if (view?.docsUrl) pages.push({ group: "Pages", title: "Open Docs", hint: view.docsUrl, run: () => { location.href = view.docsUrl!; } });
     if (!view) return pages;
     const services = flatItems(view.groups.flatMap((g) => g.entries)).filter((i) => !i.action && i.href).map((i) => ({ group: "Services", title: i.name, hint: i.href ?? "", run: () => { window.open(i.href!, "_blank", "noopener,noreferrer"); } }));
@@ -151,6 +164,9 @@ function Content({ route, go, header, dash, status, onUnauthorized, palette }: {
         {route === "config" && <Suspense fallback={<p className="sub">Loading the editor…</p>}><ConfigPage onUnauthorized={onUnauthorized} onSaved={dash.reload} /></Suspense>}
         {route === "budget" && <Suspense fallback={<p className="sub">Loading the budget…</p>}><BudgetPage onUnauthorized={onUnauthorized} /></Suspense>}
         {route === "docker" && <Suspense fallback={<p className="sub">Loading Docker…</p>}><DockerPage onUnauthorized={onUnauthorized} /></Suspense>}
+        {route === "uptime" && (view
+          ? <Suspense fallback={<p className="sub">Loading uptime…</p>}><UptimePage view={view} statuses={status.map} onUnauthorized={onUnauthorized} /></Suspense>
+          : <p className="sub">Loading…</p>)}
         {route === "dashboard" && (
           dash.error ? <div className="banner bad" role="alert">{dash.error}</div>
           : !view ? <p className="sub">Loading the dashboard…</p>

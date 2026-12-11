@@ -248,9 +248,10 @@ export function SettleDialog({ transfer, people, today, month, onClose, onSaved,
 
 type Mode = "this" | "month" | "range";
 
-/** Fetches the PDF as a File (so it can be shared); errors carry the server's message. */
-async function fetchPdf(from: string, to: string, filter: LedgerFilter): Promise<File> {
-  const res = await fetch(`${BUDGET}/export.pdf?from=${from}&to=${to}${filterQuery(filter)}`, { credentials: "same-origin", headers: { Accept: "application/pdf, application/json" } });
+/** Fetches the PDF (or the CSV table) as a File (so it can be shared); errors carry the server's message. */
+async function fetchPdf(from: string, to: string, filter: LedgerFilter, kind: "pdf" | "csv" = "pdf"): Promise<File> {
+  const mime = kind === "pdf" ? "application/pdf" : "text/csv";
+  const res = await fetch(`${BUDGET}/export.${kind}?from=${from}&to=${to}${filterQuery(filter)}`, { credentials: "same-origin", headers: { Accept: `${mime}, application/json` } });
   if (!res.ok) {
     let msg = `Export failed (HTTP ${res.status}).`;
     try { const b = await res.json(); msg = Object.values(b.errors ?? {})[0] as string ?? b.message ?? msg; } catch { /* not JSON */ }
@@ -259,7 +260,7 @@ async function fetchPdf(from: string, to: string, filter: LedgerFilter): Promise
     throw err;
   }
   const blob = await res.blob();
-  return new File([blob], pdfName(from, to), { type: "application/pdf" });
+  return new File([blob], kind === "pdf" ? pdfName(from, to) : pdfName(from, to).replace(/\.pdf$/, ".csv"), { type: mime });
 }
 
 function download(file: File) {
@@ -309,10 +310,10 @@ export function ExportDialog({ month, today, filter = NO_FILTER, people: known =
     return () => window.clearTimeout(t);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const get = async (): Promise<File | null> => {
+  const get = async (kind: "pdf" | "csv" = "pdf"): Promise<File | null> => {
     if (!range) return null;
     setBusy(true); setError(null);
-    try { return await fetchPdf(range[0], range[1], filter); }
+    try { return await fetchPdf(range[0], range[1], filter, kind); }
     catch (e) { const err = e as Error & { status?: number }; if (err.status === 401) onUnauthorized(); else setError(err.message); return null; }
     finally { setBusy(false); }
   };
@@ -337,6 +338,7 @@ export function ExportDialog({ month, today, filter = NO_FILTER, people: known =
     <Sheet title={isFiltered(filter) ? "Export this view" : "Export PDF"} onClose={onClose} actions={(
       <>
         <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={!range || busy} title="A flat table for a spreadsheet: one row per entry, one share column per person" onClick={async () => { const f = await get("csv"); if (f) download(f); }}>CSV</button>
         <button className="btn" disabled={!range || busy} onClick={async () => { const f = await get(); if (f) download(f); }}>Download</button>
         {pending
           ? <button className="btn pri" onClick={() => share(pending)}>Tap again to share</button>
