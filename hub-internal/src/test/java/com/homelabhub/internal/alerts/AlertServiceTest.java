@@ -133,8 +133,8 @@ class AlertServiceTest {
     @Test
     void jsonFormatAndTheTestEndpoint() throws Exception {
         config("alerts: {url: \"" + base() + "/hook\", format: json}");
-        assertThat(mvc.perform(post("/api/alerts/test").with(csrf())).andReturn().getResponse().getStatus()).isEqualTo(401);
-        String r = mvc.perform(post("/api/alerts/test").with(user("admin")).with(csrf())).andReturn().getResponse().getContentAsString();
+        assertThat(mvc.perform(post("/api/admin/alerts/test").with(csrf())).andReturn().getResponse().getStatus()).isEqualTo(401);
+        String r = mvc.perform(post("/api/admin/alerts/test").with(user("admin")).with(csrf())).andReturn().getResponse().getContentAsString();
         assertThat(r).contains("\"ok\":true");
         Got g = GOT.poll(5, TimeUnit.SECONDS);
         assertThat(g.type()).isEqualTo("application/json");

@@ -5,12 +5,13 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** GET /api/alerts: whether alerts are set up and the last messages sent. POST /api/alerts/test: send one now. */
+/**
+ * GET /api/alerts: whether alerts are set up and the last messages sent (names only, never the address).
+ * POST /api/admin/alerts/test: send one now. It sits under /api/admin so that it needs a login in every auth mode.
+ */
 @RestController
-@RequestMapping("/api/alerts")
 class AlertController {
 
     private final AlertService alerts;
@@ -21,7 +22,7 @@ class AlertController {
         this.store = store;
     }
 
-    @GetMapping
+    @GetMapping("/api/alerts")
     Map<String, Object> state() {
         var cfg = store.state().config() == null ? null : store.state().config().alerts();
         Map<String, Object> m = new LinkedHashMap<>();
@@ -33,7 +34,7 @@ class AlertController {
         return m;
     }
 
-    @PostMapping("/test")
+    @PostMapping("/api/admin/alerts/test")
     ResponseEntity<Map<String, Object>> test() {
         AlertService.Sent s = alerts.test();
         if (s == null) {

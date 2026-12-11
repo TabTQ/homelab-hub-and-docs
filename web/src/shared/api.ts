@@ -15,27 +15,33 @@ function cookie(name: string): string | null {
   }
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
-  const method = opts.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json", ...(opts.headers ?? {}) };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+interface Opts { method?: string; body?: unknown; headers?: Record<string, string> }
+
+/** The one place a request is sent: CSRF header on writes, JSON parsing, and errors that carry status and body. */
+async function send(path: string, method: string, headers: Record<string, string>, body?: BodyInit): Promise<{ body: any; headers: Headers }> {
+  const h: Record<string, string> = { Accept: "application/json", ...headers };
   if (method !== "GET") {
     const t = cookie("XSRF-TOKEN");
-    if (t) headers["X-XSRF-TOKEN"] = t;
+    if (t) h["X-XSRF-TOKEN"] = t;
   }
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, credentials: "same-origin", body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    res = await fetch(path, { method, headers: h, credentials: "same-origin", body });
   } catch {
     throw new ApiError(0, null, "Cannot reach the server. Is it running?");
   }
   const text = await res.text();
-  let body: any = null;
+  let parsed: any = null;
   if (text) {
-    try { body = JSON.parse(text); } catch { body = { message: text.slice(0, 200) }; }
+    try { parsed = JSON.parse(text); } catch { parsed = { message: text.slice(0, 200) }; }
   }
-  if (!res.ok) throw new ApiError(res.status, body);
-  return body as T;
+  if (!res.ok) throw new ApiError(res.status, parsed);
+  return { body: parsed, headers: res.headers };
+}
+
+export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
+  const headers = { ...(opts.headers ?? {}), ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) };
+  return (await send(path, opts.method ?? "GET", headers, opts.body === undefined ? undefined : JSON.stringify(opts.body))).body as T;
 }
 
 /** Makes sure the XSRF-TOKEN cookie exists before the first write. */
@@ -45,24 +51,9 @@ export function primeCsrf(): Promise<unknown> {
 
 /** Like api(), but also returns the response headers (the portfolio editor reads X-Public-Site). */
 export async function apiWithHeaders<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<{ data: T; headers: Headers }> {
-  const method = opts.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET") {
-    const t = cookie("XSRF-TOKEN");
-    if (t) headers["X-XSRF-TOKEN"] = t;
-  }
-  let res: Response;
-  try {
-    res = await fetch(path, { method, headers, credentials: "same-origin", body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
-  } catch {
-    throw new ApiError(0, null, "Cannot reach the server. Is it running?");
-  }
-  const text = await res.text();
-  let body: any = null;
-  if (text) { try { body = JSON.parse(text); } catch { body = { message: text.slice(0, 200) }; } }
-  if (!res.ok) throw new ApiError(res.status, body);
-  return { data: body as T, headers: res.headers };
+  const headers: Record<string, string> = opts.body !== undefined ? { "Content-Type": "application/json" } : {};
+  const r = await send(path, opts.method ?? "GET", headers, opts.body === undefined ? undefined : JSON.stringify(opts.body));
+  return { data: r.body as T, headers: r.headers };
 }
 
 /** multipart/form-data upload with the CSRF header (Docs: images, attachments, webapp bundles). */
@@ -70,18 +61,5 @@ export async function upload<T = any>(path: string, file: Blob, fileName: string
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append("file", file, fileName);
-  const headers: Record<string, string> = { Accept: "application/json" };
-  const t = cookie("XSRF-TOKEN");
-  if (t) headers["X-XSRF-TOKEN"] = t;
-  let res: Response;
-  try {
-    res = await fetch(path, { method: "POST", headers, credentials: "same-origin", body: form });
-  } catch {
-    throw new ApiError(0, null, "Cannot reach the server. Is it running?");
-  }
-  const text = await res.text();
-  let body: any = null;
-  if (text) { try { body = JSON.parse(text); } catch { body = { message: text.slice(0, 200) }; } }
-  if (!res.ok) throw new ApiError(res.status, body);
-  return body as T;
+  return (await send(path, "POST", {}, form)).body as T;
 }

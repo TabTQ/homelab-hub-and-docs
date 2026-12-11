@@ -54,7 +54,12 @@ public final class AuthSecurity {
                     .frameOptions(f -> f.deny())
                     .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                     .contentTypeOptions(Customizer.withDefaults())
-                    .contentSecurityPolicy(c -> c.policyDirectives(policy.csp())))
+                    .contentSecurityPolicy(c -> c.policyDirectives(policy.csp()))
+                    // v2: no page here needs a camera, microphone, location or payment, and no other site may hold a handle to our window.
+                    .addHeaderWriter(new org.springframework.security.web.header.writers.StaticHeadersWriter(
+                            "Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"))
+                    .addHeaderWriter(new org.springframework.security.web.header.writers.StaticHeadersWriter(
+                            "Cross-Origin-Opener-Policy", "same-origin")))
             .exceptionHandling(e -> e
                     .authenticationEntryPoint((req, res, ex) -> json(res, HttpStatus.UNAUTHORIZED, "{\"error\":\"unauthenticated\"}"))
                     .accessDeniedHandler((req, res, ex) -> json(res, HttpStatus.FORBIDDEN, "{\"error\":\"forbidden\"}")));

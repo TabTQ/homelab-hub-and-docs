@@ -57,6 +57,8 @@ class HubSecurityUnchangedTest {
         assertThat(r.headers().firstValue("X-Frame-Options")).contains("DENY");
         assertThat(r.headers().firstValue("Referrer-Policy")).contains("no-referrer");
         assertThat(r.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+        assertThat(r.headers().firstValue("Permissions-Policy")).hasValueSatisfying(v -> assertThat(v).contains("camera=()"));
+        assertThat(r.headers().firstValue("Cross-Origin-Opener-Policy")).contains("same-origin");
         assertThat(r.headers().allValues("Set-Cookie")).anyMatch(c -> c.startsWith("XSRF-TOKEN="));
     }
 
