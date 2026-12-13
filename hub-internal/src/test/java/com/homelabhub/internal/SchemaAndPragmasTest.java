@@ -71,6 +71,11 @@ class SchemaAndPragmasTest {
     }
 
     @Test
+    void requestsAndJobsRunOnVirtualThreads(@org.springframework.beans.factory.annotation.Autowired org.springframework.core.env.Environment env) {
+        assertThat(env.getProperty("spring.threads.virtual.enabled", Boolean.class)).isTrue();
+    }
+
+    @Test
     void walModeIsActive() {
         assertThat(jdbc.queryForObject("PRAGMA journal_mode", String.class)).isEqualToIgnoringCase("wal");
     }

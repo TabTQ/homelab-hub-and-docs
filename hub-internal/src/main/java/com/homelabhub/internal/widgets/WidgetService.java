@@ -47,7 +47,7 @@ public class WidgetService {
     static final int MAX_CLIENTS = 64;
 
     private final Map<String, Cached> cache = bounded(MAX_ENTRIES);
-    private final Map<String, Object> locks = bounded(MAX_ENTRIES);
+    private final Map<String, java.util.concurrent.locks.ReentrantLock> locks = bounded(MAX_ENTRIES);
     private final Map<String, WidgetHttp> clients = bounded(MAX_CLIENTS);
 
     static <K, V> Map<K, V> bounded(int max) {
@@ -125,8 +125,11 @@ public class WidgetService {
     }
 
     private Map<String, Object> cached(String key, String type, java.util.function.Supplier<Map<String, Object>> fetch) {
-        Object lock = locks.computeIfAbsent(key, k -> new Object());
-        synchronized (lock) { // single flight: concurrent browsers share one upstream call
+        // Single flight: concurrent browsers share one upstream call. A ReentrantLock, not synchronized: requests run on
+        // virtual threads, and a monitor held across network I/O would pin their carrier threads (Java 21).
+        java.util.concurrent.locks.ReentrantLock lock = locks.computeIfAbsent(key, k -> new java.util.concurrent.locks.ReentrantLock());
+        lock.lock();
+        try {
             Instant now = clock.instant();
             Cached c = cache.get(key);
             if (c != null && Duration.between(c.fetchedAt(), now).compareTo(ttlFor(type)) < 0) {
@@ -143,6 +146,8 @@ public class WidgetService {
                 log.warn("Widget {} failed unexpectedly: {}", type, e.toString());
                 return failure(key, type, c, now, WidgetException.Code.BAD_RESPONSE, "The widget could not be read");
             }
+        } finally {
+            lock.unlock();
         }
     }
 

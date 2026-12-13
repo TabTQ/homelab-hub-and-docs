@@ -226,9 +226,8 @@ class TerminalWebSocketHandler extends AbstractWebSocketHandler {
         ch.session = s;
         int cols = clamp(msg.path("cols").asInt(80), 10, 500);
         int rows = clamp(msg.path("rows").asInt(24), 3, 200);
-        Thread t = new Thread(() -> run(ch, s, host.get(), cols, rows), "terminal-" + r.hostId());
-        t.setDaemon(true);
-        t.start();
+        // A virtual thread: it spends its life waiting on the SSH stream.
+        Thread.ofVirtual().name("terminal-" + r.hostId()).start(() -> run(ch, s, host.get(), cols, rows));
     }
 
     /** Connects, then relays shell output until either side ends. The only thread a session owns. */

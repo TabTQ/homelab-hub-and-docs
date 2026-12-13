@@ -124,8 +124,20 @@ public final class SqliteBackup {
         return made;
     }
 
+    /** One local backup at a time (a lock, not a monitor: callers may be virtual threads, and this does disk I/O). */
+    private final java.util.concurrent.locks.ReentrantLock localLock = new java.util.concurrent.locks.ReentrantLock();
+
     /** The local part of {@link #backupNow()}: no off-box command. */
-    public synchronized Path backupLocally() throws IOException {
+    public Path backupLocally() throws IOException {
+        localLock.lock();
+        try {
+            return backupLocallyLocked();
+        } finally {
+            localLock.unlock();
+        }
+    }
+
+    private Path backupLocallyLocked() throws IOException {
         Path dir = settings.dir();
         Files.createDirectories(dir);
         String base = settings.prefix() + "-" + STAMP.format(clock.instant());

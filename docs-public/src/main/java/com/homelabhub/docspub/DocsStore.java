@@ -53,7 +53,7 @@ public class DocsStore {
             return size() > CACHED_PAGES;
         }
     });
-    private final Object reload = new Object();
+    private final java.util.concurrent.locks.ReentrantLock reload = new java.util.concurrent.locks.ReentrantLock();
 
     public DocsStore(@Value("${docs.snapshot.dir:./snapshot}") String dir) {
         this.dir = Path.of(dir);
@@ -113,12 +113,15 @@ public class DocsStore {
         if (seen != null && seen.modified() == modified && seen.size() == a.size()) {
             return seen.value();
         }
-        synchronized (reload) {
+        reload.lock();
+        try {
             seen = hosts;
             if (seen != null && seen.modified() == modified && seen.size() == a.size()) {
                 return seen.value(); // another request reloaded it meanwhile
             }
             return reloadHosts(f, a, modified);
+        } finally {
+            reload.unlock();
         }
     }
 
@@ -162,12 +165,15 @@ public class DocsStore {
         if (cached != null && cached.modified() == modified && cached.size() == a.size()) {
             return cached.value();
         }
-        synchronized (reload) {
+        reload.lock();
+        try {
             Cached<Page> again = pages.get(id);
             if (again != null && again.modified() == modified && again.size() == a.size()) {
                 return again.value();
             }
             return reloadPage(id, f, a, modified, again);
+        } finally {
+            reload.unlock();
         }
     }
 

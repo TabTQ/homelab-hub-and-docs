@@ -58,7 +58,8 @@ public class DocsService {
     private final CloudflareRoutes routes;
     private final GitHubSync github;
     private final GitHubProperties ghProps;
-    private final Object writeLock = new Object();
+    /** Not a monitor: requests run on virtual threads, and a monitor held across database I/O pins their carrier (Java 21). */
+    private final java.util.concurrent.locks.ReentrantLock writeLock = new java.util.concurrent.locks.ReentrantLock();
 
     public DocsService(JdbcClient jdbc, TransactionTemplate tx, ObjectMapper json, Clock clock, BlobStore blobs,
                        DocsPublisher publisher, DocsProperties props, DocsAudit audit, CloudflareRoutes routes,
@@ -133,8 +134,11 @@ public class DocsService {
     }
 
     private <T> T write(Supplier<T> work) {
-        synchronized (writeLock) {
+        writeLock.lock();
+        try {
             return tx.execute(s -> work.get());
+        } finally {
+            writeLock.unlock();
         }
     }
 

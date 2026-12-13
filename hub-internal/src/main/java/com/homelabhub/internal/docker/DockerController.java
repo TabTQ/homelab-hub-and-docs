@@ -122,7 +122,7 @@ class DockerController {
         emitter.onCompletion(() -> gone.set(true));
         emitter.onTimeout(() -> gone.set(true));
         emitter.onError(t -> gone.set(true));
-        Thread t = new Thread(() -> {
+        Thread.ofVirtual().name("docker-logs").start(() -> {
             service.follow(h, id, lines -> {
                 if (gone.get()) {
                     return false;
@@ -147,9 +147,7 @@ class DockerController {
                     // the browser left
                 }
             }
-        }, "docker-logs");
-        t.setDaemon(true);
-        t.start();
+        });
         return emitter;
     }
 

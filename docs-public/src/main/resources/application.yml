@@ -9,6 +9,11 @@ docs:
   snapshot:
     dir: ${DOCS_SNAPSHOT_DIR:./snapshot}
 spring:
+  # Requests, @Scheduled jobs and SSE sends run on virtual threads (Java 21). Locks held across I/O are ReentrantLocks,
+  # not synchronized, so they do not pin carrier threads.
+  threads:
+    virtual:
+      enabled: true
   main:
     banner-mode: off
   web:
