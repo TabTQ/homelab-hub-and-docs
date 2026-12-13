@@ -3,7 +3,10 @@
 import { act, render } from "@testing-library/react";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { describe, it } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { App } from "../internal/App";
+import { Root } from "../shared/app/Root";
+import { createQueryClient } from "../shared/query";
 
 const OUT = `${process.cwd()}/../docs/review/`;
 const H = 3600_000;
@@ -286,7 +289,12 @@ describe("review mocks", () => {
     document.body.innerHTML = '<div id="root"></div>';
     location.hash = "#/";
     const root = document.getElementById("root")!;
-    render(<App />, { container: root });
+    render(
+      <Root client={createQueryClient()}>
+        <App />
+      </Root>,
+      { container: root },
+    );
     await wait(400);
     save("mock-dashboard.html", "Dashboard", "new: Prometheus and air quality widgets, Uptime in the menu");
     await act(async () => {
@@ -335,9 +343,17 @@ describe("review mocks: budget export", () => {
     document.body.innerHTML = '<div id="root"></div>';
     const root = document.getElementById("root")!;
     render(
-      <ToastProvider>
-        <ExportDialog month="2026-12" today="2026-12-12" people={people} onClose={() => {}} onUnauthorized={() => {}} />
-      </ToastProvider>,
+      <QueryClientProvider client={createQueryClient()}>
+        <ToastProvider>
+          <ExportDialog
+            month="2026-12"
+            today="2026-12-12"
+            people={people}
+            onClose={() => {}}
+            onUnauthorized={() => {}}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
       { container: root },
     );
     await wait(600);

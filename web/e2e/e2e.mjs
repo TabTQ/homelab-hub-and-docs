@@ -179,12 +179,12 @@ describe("dashboard", () => {
   test("the theme switch changes the page and is remembered", async () => {
     const page = await newPage();
     await login(page);
-    // Stone (dark) is the default and has no data-theme attribute; one click switches to Parchment (light).
+    // Dark is the default and has no data-theme attribute; one click switches to Light.
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
-    await page.getByRole("button", { name: /^Theme:/ }).click(); // stone -> parchment
+    await page.getByRole("button", { name: /^Theme:/ }).click(); // dark -> light
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-    assert.match(bg, /rgb\(231, 225, 213\)/);
+    assert.match(bg, /rgb\(243, 245, 244\)/);
     await page.reload();
     await page.getByRole("heading", { level: 1 }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
