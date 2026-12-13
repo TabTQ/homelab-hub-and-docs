@@ -1,12 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ICON_KEYS, ICONS, VhIcon, iconLabel, resolveNameIcon, resolveProjectIcon, resolveSkillIcon, FALLBACK_ICON } from "./index";
+import {
+  ICON_KEYS,
+  ICONS,
+  VhIcon,
+  iconLabel,
+  resolveNameIcon,
+  resolveProjectIcon,
+  resolveSkillIcon,
+  FALLBACK_ICON,
+} from "./index";
 import { INVENTORY_NAMES, INVENTORY_PROJECTS, INVENTORY_SKILLS } from "./inventory.fixture";
 
 describe("icon library", () => {
   it("has no duplicate keys and every icon has a label and path", () => {
     expect(new Set(ICON_KEYS).size).toBe(ICON_KEYS.length);
-    for (const k of ICON_KEYS) { expect(iconLabel(k)).not.toBe(k); expect(ICONS[k].d.length).toBeGreaterThan(10); }
+    for (const k of ICON_KEYS) {
+      expect(iconLabel(k)).not.toBe(k);
+      expect(ICONS[k].d.length).toBeGreaterThan(10);
+    }
   });
   it("keeps path data compact", () => {
     for (const k of ICON_KEYS) expect(ICONS[k].d.length + (ICONS[k].f?.length ?? 0), k).toBeLessThan(520);
@@ -52,7 +64,8 @@ describe("icon library", () => {
     expect(resolveSkillIcon("Zork")).toBe(FALLBACK_ICON);
   });
   it("covers projects, devices, services and contact names", () => {
-    for (const [title, type] of INVENTORY_PROJECTS) expect(resolveProjectIcon(title, type), title).not.toBe(FALLBACK_ICON);
+    for (const [title, type] of INVENTORY_PROJECTS)
+      expect(resolveProjectIcon(title, type), title).not.toBe(FALLBACK_ICON);
     for (const n of INVENTORY_NAMES) expect(resolveNameIcon(n), n).not.toBe(FALLBACK_ICON);
     expect(resolveProjectIcon("Amazon Redshift Pipeline Optimization", null)).toBe("redshift");
   });

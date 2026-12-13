@@ -8,17 +8,29 @@ export function usePolling(fn: () => void, ms: number, deps: unknown[] = []): vo
   saved.current = fn;
   useEffect(() => {
     let timer: number | undefined;
-    const tick = () => { if (!document.hidden) saved.current(); };
+    const tick = () => {
+      if (!document.hidden) saved.current();
+    };
     saved.current();
     timer = window.setInterval(tick, ms);
-    const vis = () => { if (!document.hidden) saved.current(); };
+    const vis = () => {
+      if (!document.hidden) saved.current();
+    };
     document.addEventListener("visibilitychange", vis);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", vis); };
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", vis);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms, ...deps]);
 }
 
-export interface Loaded<T> { data: T | null; error: string | null; loading: boolean; reload: () => void }
+export interface Loaded<T> {
+  data: T | null;
+  error: string | null;
+  loading: boolean;
+  reload: () => void;
+}
 
 export function useDashboard(onUnauthorized: () => void): Loaded<DashboardView> {
   const [data, setData] = useState<DashboardView | null>(null);
@@ -26,8 +38,14 @@ export function useDashboard(onUnauthorized: () => void): Loaded<DashboardView> 
   const [loading, setLoading] = useState(true);
   const load = useCallback(() => {
     api<DashboardView>("/api/dashboard")
-      .then((d) => { setData(d); setError(null); })
-      .catch((e: ApiError) => { if (e.status === 401) onUnauthorized(); else setError(e.message); })
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
+      .catch((e: ApiError) => {
+        if (e.status === 401) onUnauthorized();
+        else setError(e.message);
+      })
       .finally(() => setLoading(false));
   }, [onUnauthorized]);
   usePolling(load, 15_000);
@@ -63,11 +81,17 @@ export function useStatus(): { map: Map<string, StatusEntry>; live: boolean; ref
   }, []);
 
   const pull = useCallback(() => {
-    api<{ items: Record<string, StatusEntry> }>("/api/status").then((r) => setMap(new Map(Object.entries(r.items)))).catch(() => {});
+    api<{ items: Record<string, StatusEntry> }>("/api/status")
+      .then((r) => setMap(new Map(Object.entries(r.items))))
+      .catch(() => {});
   }, []);
   usePolling(pull, 60_000);
 
-  const refresh = useCallback(() => { api("/api/status/refresh", { method: "POST" }).catch(() => {}).finally(() => setTimeout(pull, 2500)); }, [pull]);
+  const refresh = useCallback(() => {
+    api("/api/status/refresh", { method: "POST" })
+      .catch(() => {})
+      .finally(() => setTimeout(pull, 2500));
+  }, [pull]);
   return { map, live, refresh };
 }
 
@@ -75,7 +99,11 @@ export function useWidget(url: string | null, ms = 20_000): WidgetResponse | nul
   const [w, setW] = useState<WidgetResponse | null>(null);
   const load = useCallback(() => {
     if (!url) return;
-    api<WidgetResponse>(url).then(setW).catch((e: ApiError) => setW({ state: "error", type: "", data: null, error: { code: "request", message: e.message } }));
+    api<WidgetResponse>(url)
+      .then(setW)
+      .catch((e: ApiError) =>
+        setW({ state: "error", type: "", data: null, error: { code: "request", message: e.message } }),
+      );
   }, [url]);
   usePolling(load, ms, [url]);
   return w;

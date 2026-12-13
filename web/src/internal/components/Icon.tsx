@@ -21,7 +21,8 @@ export function iconSource(icon: string | null): IconSource {
 export function Icon({ icon, name }: { icon: string | null; name: string }) {
   const [broken, setBroken] = useState(false);
   const s = broken ? { kind: "none" as const } : iconSource(icon);
-  const photo = !!icon && (icon.startsWith("/images/") && !icon.startsWith("/images/icons/") || icon.startsWith("https://"));
+  const photo =
+    !!icon && ((icon.startsWith("/images/") && !icon.startsWith("/images/icons/")) || icon.startsWith("https://"));
   return (
     <span className={"ico" + (s.kind === "img" && !photo ? " glyph" : "")} aria-hidden="true">
       {s.kind === "img" && <img src={s.src} alt="" loading="lazy" onError={() => setBroken(true)} />}

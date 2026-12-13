@@ -2,7 +2,11 @@
 import type { Device, Portfolio } from "./types";
 
 export type Mode = "all" | "any";
-export interface FilterState { picked: Set<string>; mode: Mode; q: string }
+export interface FilterState {
+  picked: Set<string>;
+  mode: Mode;
+  q: string;
+}
 
 export const tokens = (q: string): string[] => q.toLowerCase().split(/\s+/).filter(Boolean);
 export const isActive = (f: FilterState): boolean => f.picked.size > 0 || tokens(f.q).length > 0;
@@ -13,18 +17,24 @@ export function skillsOk(f: FilterState, skills: string[]): boolean {
   return f.mode === "all" ? p.every((s) => skills.includes(s)) : p.some((s) => skills.includes(s));
 }
 export const textOk = (f: FilterState, t: string): boolean => tokens(f.q).every((k) => t.includes(k));
-export const matches = (f: FilterState, e: { skills: string[]; t: string }): boolean => skillsOk(f, e.skills) && textOk(f, e.t);
+export const matches = (f: FilterState, e: { skills: string[]; t: string }): boolean =>
+  skillsOk(f, e.skills) && textOk(f, e.t);
 
 /** A device matches if it, or anything below it, matches; the children shown are only the matching ones. */
 export function deviceKids(f: FilterState, d: Device) {
-  return { containers: d.containers.filter((x) => matches(f, x)), services: d.services.filter((x) => matches(f, x)), network: d.network.filter((x) => matches(f, x)) };
+  return {
+    containers: d.containers.filter((x) => matches(f, x)),
+    services: d.services.filter((x) => matches(f, x)),
+    network: d.network.filter((x) => matches(f, x)),
+  };
 }
 export function deviceMatches(f: FilterState, d: Device): boolean {
   const k = deviceKids(f, d);
   return matches(f, d) || k.containers.length > 0 || k.services.length > 0 || k.network.length > 0;
 }
 export function homelabCount(f: FilterState, devices: Device[]): { hit: number; total: number } {
-  let hit = 0, total = 0;
+  let hit = 0,
+    total = 0;
   for (const d of devices) {
     total += 1 + d.containers.length + d.services.length;
     const k = deviceKids(f, d);
@@ -58,6 +68,7 @@ export function relatedSkills(f: FilterState, p: Portfolio): Set<string> {
 
 export function toggle<T>(set: Set<T>, v: T): Set<T> {
   const n = new Set(set);
-  if (n.has(v)) n.delete(v); else n.add(v);
+  if (n.has(v)) n.delete(v);
+  else n.add(v);
   return n;
 }

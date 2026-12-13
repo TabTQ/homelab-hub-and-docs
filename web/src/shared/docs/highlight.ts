@@ -2,7 +2,15 @@
 import { common, createLowlight } from "lowlight";
 
 const low = createLowlight(common);
-const ALIASES: Record<string, string> = { sh: "bash", shell: "bash", yml: "yaml", js: "javascript", ts: "typescript", py: "python", dockerfile: "dockerfile" };
+const ALIASES: Record<string, string> = {
+  sh: "bash",
+  shell: "bash",
+  yml: "yaml",
+  js: "javascript",
+  ts: "typescript",
+  py: "python",
+  dockerfile: "dockerfile",
+};
 
 export function highlight(code: string, language: string): unknown[] | null {
   const lang = ALIASES[language] ?? language;

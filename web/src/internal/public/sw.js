@@ -16,10 +16,12 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== ASSETS && key !== SHELL) await caches.delete(key);
-    await self.clients.claim();
-  })());
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key !== ASSETS && key !== SHELL) await caches.delete(key);
+      await self.clients.claim();
+    })(),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
@@ -29,14 +31,16 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.startsWith("/assets/")) {
-    event.respondWith((async () => {
-      const cache = await caches.open(ASSETS);
-      const hit = await cache.match(req);
-      if (hit) return hit;
-      const res = await fetch(req);
-      if (res.ok && res.type === "basic") cache.put(req, res.clone());
-      return res;
-    })());
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(ASSETS);
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok && res.type === "basic") cache.put(req, res.clone());
+        return res;
+      })(),
+    );
     return;
   }
 

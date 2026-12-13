@@ -3,7 +3,15 @@ import { credentialsText } from "../budget/credentials";
 import { appMode, isMemberContext, type MemberContext } from "./context";
 import { passwordProblem } from "./MemberApp";
 
-const base: MemberContext = { memberPort: false, authenticated: false, role: null, name: null, personId: null, canAdd: false, mustChange: false };
+const base: MemberContext = {
+  memberPort: false,
+  authenticated: false,
+  role: null,
+  name: null,
+  personId: null,
+  canAdd: false,
+  mustChange: false,
+};
 
 describe("context to mode", () => {
   it("is admin mode when the server has no context endpoint", () => {
@@ -34,7 +42,9 @@ describe("one-time password text", () => {
     expect(credentialsText("Ravi", "k7Rm-Qe2x-94Vd")).toBe("Name: Ravi\nPassword: k7Rm-Qe2x-94Vd");
   });
   it("adds the address only when it is known", () => {
-    expect(credentialsText("Ravi", "p", "http://192.0.2.10:3012/")).toBe("Name: Ravi\nPassword: p\nAddress: http://192.0.2.10:3012/");
+    expect(credentialsText("Ravi", "p", "http://192.0.2.10:3012/")).toBe(
+      "Name: Ravi\nPassword: p\nAddress: http://192.0.2.10:3012/",
+    );
     expect(credentialsText("Ravi", "p", null)).not.toContain("Address");
   });
 });

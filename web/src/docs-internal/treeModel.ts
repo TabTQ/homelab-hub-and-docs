@@ -2,9 +2,23 @@
 // into the {parentId, afterId} the move API takes. No React here, so all of it is unit-tested.
 
 export type PageState = "internal" | "public" | "public-changed";
-export interface TreeItem { id: number; parentId: number | null; position: number; kind: "rich" | "webapp"; title: string; publicHost: string | null; githubSlug?: string | null; state: PageState }
-export interface TreeNode extends TreeItem { children: TreeNode[] }
-export interface Placement { parentId: number | null; afterId: number | null }
+export interface TreeItem {
+  id: number;
+  parentId: number | null;
+  position: number;
+  kind: "rich" | "webapp";
+  title: string;
+  publicHost: string | null;
+  githubSlug?: string | null;
+  state: PageState;
+}
+export interface TreeNode extends TreeItem {
+  children: TreeNode[];
+}
+export interface Placement {
+  parentId: number | null;
+  afterId: number | null;
+}
 export type DropZone = "before" | "into" | "after";
 
 export function siblings(items: TreeItem[], parentId: number | null): TreeItem[] {
@@ -16,7 +30,9 @@ export function buildTree(items: TreeItem[]): TreeNode[] {
   const build = (parentId: number | null): TreeNode[] =>
     siblings(items, parentId).map((i) => ({ ...i, children: build(i.id) }));
   // A page whose parent is missing (should not happen) is shown at the top level rather than lost.
-  const orphans = items.filter((i) => i.parentId !== null && !ids.has(i.parentId)).map((i) => ({ ...i, children: build(i.id) }));
+  const orphans = items
+    .filter((i) => i.parentId !== null && !ids.has(i.parentId))
+    .map((i) => ({ ...i, children: build(i.id) }));
   return [...build(null), ...orphans];
 }
 
@@ -24,11 +40,12 @@ export function buildTree(items: TreeItem[]): TreeNode[] {
 export function filterTree(nodes: TreeNode[], query: string): TreeNode[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return nodes;
-  const walk = (list: TreeNode[]): TreeNode[] => list.flatMap((n) => {
-    const kids = walk(n.children);
-    const hit = words.every((w) => n.title.toLowerCase().includes(w));
-    return hit || kids.length ? [{ ...n, children: kids }] : [];
-  });
+  const walk = (list: TreeNode[]): TreeNode[] =>
+    list.flatMap((n) => {
+      const kids = walk(n.children);
+      const hit = words.every((w) => n.title.toLowerCase().includes(w));
+      return hit || kids.length ? [{ ...n, children: kids }] : [];
+    });
   return walk(nodes);
 }
 
@@ -37,7 +54,11 @@ export function descendants(items: TreeItem[], id: number): Set<number> {
   let grew = true;
   while (grew) {
     grew = false;
-    for (const i of items) if (i.parentId !== null && out.has(i.parentId) && !out.has(i.id)) { out.add(i.id); grew = true; }
+    for (const i of items)
+      if (i.parentId !== null && out.has(i.parentId) && !out.has(i.id)) {
+        out.add(i.id);
+        grew = true;
+      }
   }
   return out;
 }
@@ -97,7 +118,10 @@ export function stepPlacement(items: TreeItem[], id: number, dir: -1 | 1): Place
 }
 
 /** Choices for the Move dialog: every page that is not the moving page or below it, indented by depth. */
-export function parentChoices(items: TreeItem[], movingId: number | null): { id: number | null; label: string; depth: number }[] {
+export function parentChoices(
+  items: TreeItem[],
+  movingId: number | null,
+): { id: number | null; label: string; depth: number }[] {
   const banned = movingId === null ? new Set<number>() : descendants(items, movingId);
   const out: { id: number | null; label: string; depth: number }[] = [{ id: null, label: "(top level)", depth: 0 }];
   const walk = (nodes: TreeNode[], depth: number) => {
@@ -114,7 +138,11 @@ export function parentChoices(items: TreeItem[], movingId: number | null): { id:
 /** Visible order of the tree (for ↑/↓ in the sidebar), honouring collapsed pages. */
 export function visibleOrder(nodes: TreeNode[], collapsed: Set<number>): number[] {
   const out: number[] = [];
-  const walk = (list: TreeNode[]) => list.forEach((n) => { out.push(n.id); if (!collapsed.has(n.id)) walk(n.children); });
+  const walk = (list: TreeNode[]) =>
+    list.forEach((n) => {
+      out.push(n.id);
+      if (!collapsed.has(n.id)) walk(n.children);
+    });
   walk(nodes);
   return out;
 }

@@ -5,6 +5,12 @@ import { defineConfig } from "vite";
 export default defineConfig({
   root: "src/docs-internal",
   plugins: [react()],
-  build: { outDir: "../../dist/docs-internal", emptyOutDir: true, sourcemap: false, target: "es2022", chunkSizeWarningLimit: 1500 },
+  build: {
+    outDir: "../../dist/docs-internal",
+    emptyOutDir: true,
+    sourcemap: false,
+    target: "es2022",
+    chunkSizeWarningLimit: 1500,
+  },
   server: { proxy: { "/api": "http://localhost:3020", "/docs-preview": "http://localhost:3020" } },
 });

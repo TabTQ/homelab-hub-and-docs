@@ -10,7 +10,9 @@ function privateAvatar(): Plugin {
   let outDir = "";
   return {
     name: "private-avatar",
-    configResolved(c) { outDir = resolve(c.root, c.build.outDir); },
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir);
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] === "/avatar.webp" && existsSync(priv)) {

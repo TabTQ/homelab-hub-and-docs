@@ -6,7 +6,24 @@ describe("constellation catalogue", () => {
     expect(CONSTELLATIONS.length).toBeGreaterThanOrEqual(16);
     expect(new Set(CONSTELLATION_KEYS).size).toBe(CONSTELLATIONS.length);
     expect(new Set(CONSTELLATIONS.map((c) => c.name)).size).toBe(CONSTELLATIONS.length);
-    for (const k of ["orion", "ursa-major", "ursa-minor", "cassiopeia", "cygnus", "lyra", "scorpius", "leo", "gemini", "taurus", "pegasus", "andromeda", "draco", "aquila", "canis-major", "crux"]) {
+    for (const k of [
+      "orion",
+      "ursa-major",
+      "ursa-minor",
+      "cassiopeia",
+      "cygnus",
+      "lyra",
+      "scorpius",
+      "leo",
+      "gemini",
+      "taurus",
+      "pegasus",
+      "andromeda",
+      "draco",
+      "aquila",
+      "canis-major",
+      "crux",
+    ]) {
       expect(CONSTELLATION_KEYS).toContain(k);
     }
   });
@@ -20,8 +37,10 @@ describe("constellation catalogue", () => {
   it.each(CONSTELLATIONS.map((c) => [c.key, c] as const))("%s is well formed", (_k, c) => {
     const n = c.stars.length;
     for (const [x, y] of c.stars) {
-      expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(1);
-      expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(1);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(1);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(1);
     }
     expect(Math.max(...c.stars.flat())).toBe(1); // the longer side spans the box
     expect(c.segments.length).toBeGreaterThan(0);
@@ -46,9 +65,12 @@ describe("constellation catalogue", () => {
     const orion = getConstellation("orion")!;
     // belt: three stars in a row, shoulders above, feet below
     const [bet, bel, , a, b, c, saiph, rigel] = orion.stars;
-    expect(bet[1]).toBeLessThan(a[1]); expect(bel[1]).toBeLessThan(c[1]);
-    expect(saiph[1]).toBeGreaterThan(a[1]); expect(rigel[1]).toBeGreaterThan(c[1]);
-    expect(a[0]).toBeLessThan(b[0]); expect(b[0]).toBeLessThan(c[0]);
+    expect(bet[1]).toBeLessThan(a[1]);
+    expect(bel[1]).toBeLessThan(c[1]);
+    expect(saiph[1]).toBeGreaterThan(a[1]);
+    expect(rigel[1]).toBeGreaterThan(c[1]);
+    expect(a[0]).toBeLessThan(b[0]);
+    expect(b[0]).toBeLessThan(c[0]);
     const cas = getConstellation("cassiopeia")!;
     const ys = cas.stars.map((s) => s[1]);
     expect(ys[0] < ys[1] && ys[1] > ys[2] && ys[2] < ys[3] && ys[3] > ys[4]).toBe(true); // the W

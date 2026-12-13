@@ -1,8 +1,16 @@
 // Zoom and pan maths for the skills sky. Pure: no DOM. A view is the rectangle of the sky that the SVG viewBox shows.
 // Its aspect ratio always matches the sky, so zoom is simply sky width divided by view width.
 
-export interface Size { w: number; h: number }
-export interface Box { x: number; y: number; w: number; h: number }
+export interface Size {
+  w: number;
+  h: number;
+}
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 export type View = Box;
 
 export const MIN_ZOOM = 1;
@@ -17,7 +25,8 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 export function clampView(v: View, world: Size, maxZoom = MAX_ZOOM): View {
   const w = clamp(v.w, world.w / maxZoom, world.w);
   const h = (w * world.h) / world.w;
-  const cx = v.x + v.w / 2, cy = v.y + v.h / 2;
+  const cx = v.x + v.w / 2,
+    cy = v.y + v.h / 2;
   return { x: clamp(cx - w / 2, 0, world.w - w), y: clamp(cy - h / 2, 0, world.h - h), w, h };
 }
 
@@ -26,7 +35,8 @@ export function zoomAt(v: View, world: Size, factor: number, px: number, py: num
   const w = clamp(v.w / factor, world.w / maxZoom, world.w);
   const f = v.w / w;
   const h = (w * world.h) / world.w;
-  const x = px - (px - v.x) / f, y = py - (py - v.y) / f;
+  const x = px - (px - v.x) / f,
+    y = py - (py - v.y) / f;
   return { x: clamp(x, 0, world.w - w), y: clamp(y, 0, world.h - h), w, h };
 }
 
@@ -39,7 +49,11 @@ export function panBy(v: View, world: Size, dx: number, dy: number): View {
 export function fitBox(world: Size, box: Box, fill = 0.88, maxZoom = MAX_ZOOM): View {
   const aspect = world.w / world.h;
   const w = Math.max(box.w / fill, (box.h / fill) * aspect);
-  return clampView({ x: box.x + box.w / 2 - w / 2, y: box.y + box.h / 2 - w / aspect / 2, w, h: w / aspect }, world, maxZoom);
+  return clampView(
+    { x: box.x + box.w / 2 - w / 2, y: box.y + box.h / 2 - w / aspect / 2, w, h: w / aspect },
+    world,
+    maxZoom,
+  );
 }
 
 /** Like fitBox, but the box is centred exactly, even near the sky's edge (the view may reach a little past the sky). */
@@ -64,7 +78,12 @@ export function wheelFactor(deltaY: number, deltaMode = 0, ctrlKey = false): num
   return Math.exp(-capped * (ctrlKey ? 0.01 : 0.0018));
 }
 
-export interface ClientRect { left: number; top: number; width: number; height: number }
+export interface ClientRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 /** Screen pixels per sky unit when the view is drawn "meet" inside the element. */
 export function screenScale(v: View, rect: ClientRect): number {
@@ -74,7 +93,8 @@ export function screenScale(v: View, rect: ClientRect): number {
 /** Convert a client (pointer) position to a sky position. */
 export function clientToWorld(v: View, rect: ClientRect, clientX: number, clientY: number): { x: number; y: number } {
   const s = screenScale(v, rect);
-  const offX = (rect.width - v.w * s) / 2, offY = (rect.height - v.h * s) / 2;
+  const offX = (rect.width - v.w * s) / 2,
+    offY = (rect.height - v.h * s) / 2;
   return { x: v.x + (clientX - rect.left - offX) / s, y: v.y + (clientY - rect.top - offY) / s };
 }
 

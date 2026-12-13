@@ -18,8 +18,15 @@ describe("staticDataFile", () => {
     expect(staticDataFile(doc("page.json"))).toBe("page.json");
     expect(staticDataFile(doc("data/portfolio.json"))).toBe("data/portfolio.json");
   });
-  it.each(["/page.json", "https://example.com/p.json", "../page.json", "a/../../p.json", "", "//example.com/p.json", "a\\b.json"])(
-    "rejects %s", (v) => expect(() => staticDataFile(doc(v))).toThrow());
+  it.each([
+    "/page.json",
+    "https://example.com/p.json",
+    "../page.json",
+    "a/../../p.json",
+    "",
+    "//example.com/p.json",
+    "a\\b.json",
+  ])("rejects %s", (v) => expect(() => staticDataFile(doc(v))).toThrow());
 });
 
 describe("assetHref", () => {

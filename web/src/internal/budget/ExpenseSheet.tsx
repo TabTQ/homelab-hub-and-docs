@@ -6,8 +6,22 @@ import { BUDGET, type Expense, type FieldErrors, type PersonRef } from "./types"
 import { AmountInput, amountError, describeError, FieldError, PeopleChips, Sheet, SplitPreview } from "./ui";
 
 /** Add or edit one expense (mockup 3). Only the month is required; no day = stored as the 15th, shown "Sep (no day)". */
-export function ExpenseSheet({ month, people: initialPeople, expense, member, onClose, onSaved, onUnauthorized }: {
-  month: string; people: PersonRef[]; expense?: Expense; member?: boolean; /* a member cannot add people */ onClose: (peopleAdded: boolean) => void; onSaved: (message: string) => void; onUnauthorized: () => void;
+export function ExpenseSheet({
+  month,
+  people: initialPeople,
+  expense,
+  member,
+  onClose,
+  onSaved,
+  onUnauthorized,
+}: {
+  month: string;
+  people: PersonRef[];
+  expense?: Expense;
+  member?: boolean;
+  /* a member cannot add people */ onClose: (peopleAdded: boolean) => void;
+  onSaved: (message: string) => void;
+  onUnauthorized: () => void;
 }) {
   const [people, setPeople] = useState(initialPeople);
   const cancel = () => onClose(people.length !== initialPeople.length); // a person added inline should show on the page too
@@ -17,9 +31,15 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
   const startMonth = expense ? expense.date.slice(0, 7) : month;
   const [m, setM] = useState(startMonth);
   const [dayMode, setDayMode] = useState<"none" | "day">(expense?.daySet ? "day" : "none");
-  const [date, setDate] = useState(expense?.daySet ? expense.date : `${startMonth}-${String(Math.min(new Date().getDate(), daysIn(startMonth))).padStart(2, "0")}`);
+  const [date, setDate] = useState(
+    expense?.daySet
+      ? expense.date
+      : `${startMonth}-${String(Math.min(new Date().getDate(), daysIn(startMonth))).padStart(2, "0")}`,
+  );
   const [paidBy, setPaidBy] = useState<number | "">(expense?.paidBy ?? active[0]?.id ?? "");
-  const [split, setSplit] = useState<number[]>(expense ? expense.shares.map((s) => s.personId) : active.map((p) => p.id));
+  const [split, setSplit] = useState<number[]>(
+    expense ? expense.shares.map((s) => s.personId) : active.map((p) => p.id),
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,8 +56,13 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
     }
   };
   const payers = people.filter((p) => !p.archived || p.id === expense?.paidBy);
-  const savedAs = !validMonth ? "" : dayMode === "none" ? `Saved as ${dateLabel(`${validMonth}-15`)} and shown as “${monthLabel(validMonth, true).slice(0, 3)} (no day)”.`
-    : isDate(date) && date.startsWith(validMonth) ? `Saved as ${dateLabel(date)}.` : "";
+  const savedAs = !validMonth
+    ? ""
+    : dayMode === "none"
+      ? `Saved as ${dateLabel(`${validMonth}-15`)} and shown as “${monthLabel(validMonth, true).slice(0, 3)} (no day)”.`
+      : isDate(date) && date.startsWith(validMonth)
+        ? `Saved as ${dateLabel(date)}.`
+        : "";
 
   const check = (): FieldErrors => {
     const e: FieldErrors = {};
@@ -46,7 +71,8 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
     const a = amountError(amount);
     if (a) e.amountPaise = a;
     if (!validMonth) e.month = "Choose a month (YYYY-MM).";
-    else if (dayMode === "day" && (!isDate(date) || !date.startsWith(validMonth))) e.day = `Pick a day in ${monthLabel(validMonth)}.`;
+    else if (dayMode === "day" && (!isDate(date) || !date.startsWith(validMonth)))
+      e.day = `Pick a day in ${monthLabel(validMonth)}.`;
     if (paidBy === "") e.paidBy = "Choose who paid.";
     if (split.length === 0) e.splitIds = "Choose at least one person to split with.";
     return e;
@@ -55,22 +81,36 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
   const save = async () => {
     const e = check();
     setErrors(e);
-    if (Object.keys(e).length) { setMessage("Some fields need attention."); return; }
+    if (Object.keys(e).length) {
+      setMessage("Some fields need attention.");
+      return;
+    }
     setBusy(true);
     setMessage(null);
     const body: Record<string, unknown> = {
-      name: name.trim(), amountPaise: parseRupees(amount), paidBy, month: validMonth, splitIds: split,
+      name: name.trim(),
+      amountPaise: parseRupees(amount),
+      paidBy,
+      month: validMonth,
+      splitIds: split,
       day: dayMode === "day" ? Number(date.slice(8, 10)) : null,
     };
     try {
-      if (expense) await api(`${BUDGET}/expenses/${expense.id}`, { method: "PUT", body: { ...body, version: expense.version } });
+      if (expense)
+        await api(`${BUDGET}/expenses/${expense.id}`, { method: "PUT", body: { ...body, version: expense.version } });
       else await api(`${BUDGET}/expenses`, { method: "POST", body });
       onSaved(expense ? "Expense saved." : "Expense added.");
     } catch (x) {
       const d = describeError(x);
-      if (d.unauthorized) { onUnauthorized(); return; }
-      setErrors(d.fields); setMessage(d.message);
-    } finally { setBusy(false); }
+      if (d.unauthorized) {
+        onUnauthorized();
+        return;
+      }
+      setErrors(d.fields);
+      setMessage(d.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const remove = async () => {
@@ -80,31 +120,66 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
       onSaved("Expense deleted.");
     } catch (x) {
       const d = describeError(x);
-      if (d.unauthorized) onUnauthorized(); else setMessage(d.message);
-    } finally { setBusy(false); }
+      if (d.unauthorized) onUnauthorized();
+      else setMessage(d.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const actions = confirmDelete ? (
     <>
-      <span className="bud-grow bud-hint">Delete “{expense!.name}”?{expense!.recurringId ? " It will not be created again for this month." : ""}</span>
-      <button className="btn" onClick={() => setConfirmDelete(false)}>Keep it</button>
-      <button className="btn danger" disabled={busy} onClick={remove}>Delete</button>
+      <span className="bud-grow bud-hint">
+        Delete “{expense!.name}”?{expense!.recurringId ? " It will not be created again for this month." : ""}
+      </span>
+      <button className="btn" onClick={() => setConfirmDelete(false)}>
+        Keep it
+      </button>
+      <button className="btn danger" disabled={busy} onClick={remove}>
+        Delete
+      </button>
     </>
   ) : (
     <>
-      {expense && <button className="btn bud-left" onClick={() => setConfirmDelete(true)}>Delete</button>}
-      <button className="btn" onClick={cancel}>Cancel</button>
-      <button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : expense ? "Save changes" : "Save expense"}</button>
+      {expense && (
+        <button className="btn bud-left" onClick={() => setConfirmDelete(true)}>
+          Delete
+        </button>
+      )}
+      <button className="btn" onClick={cancel}>
+        Cancel
+      </button>
+      <button className="btn pri" disabled={busy} onClick={save}>
+        {busy ? "Saving…" : expense ? "Save changes" : "Save expense"}
+      </button>
     </>
   );
 
   return (
-    <Sheet title={expense ? "Edit expense" : "Add expense"} sub={validMonth ? monthLabel(validMonth) : undefined} onClose={cancel} actions={actions}>
-      {expense?.recurringId && <p className="bud-hint">Created from a recurring expense. Changes here apply to this month only.</p>}
-      {message && <div className="banner bad" role="alert">{message}</div>}
+    <Sheet
+      title={expense ? "Edit expense" : "Add expense"}
+      sub={validMonth ? monthLabel(validMonth) : undefined}
+      onClose={cancel}
+      actions={actions}
+    >
+      {expense?.recurringId && (
+        <p className="bud-hint">Created from a recurring expense. Changes here apply to this month only.</p>
+      )}
+      {message && (
+        <div className="banner bad" role="alert">
+          {message}
+        </div>
+      )}
       <div className="field">
         <label htmlFor="bud-x-name">Payment name</label>
-        <input id="bud-x-name" type="text" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name || undefined} />
+        <input
+          id="bud-x-name"
+          type="text"
+          maxLength={100}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-invalid={!!errors.name || undefined}
+        />
         <FieldError text={errors.name} />
       </div>
       <div className="field">
@@ -115,18 +190,40 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
       <div className="field">
         <label htmlFor="bud-x-month">When</label>
         <div className="bud-row">
-          <input id="bud-x-month" type="month" className="bud-grow" value={m} pattern="\d{4}-\d{2}" placeholder="YYYY-MM"
-            onChange={(e) => changeMonth(e.target.value)} aria-invalid={!!errors.month || undefined} />
+          <input
+            id="bud-x-month"
+            type="month"
+            className="bud-grow"
+            value={m}
+            pattern="\d{4}-\d{2}"
+            placeholder="YYYY-MM"
+            onChange={(e) => changeMonth(e.target.value)}
+            aria-invalid={!!errors.month || undefined}
+          />
           <div className="pillseg" role="group" aria-label="Day or month only">
-            <button type="button" aria-pressed={dayMode === "none"} onClick={() => setDayMode("none")}>No day</button>
-            <button type="button" aria-pressed={dayMode === "day"} onClick={() => setDayMode("day")}>Pick day</button>
+            <button type="button" aria-pressed={dayMode === "none"} onClick={() => setDayMode("none")}>
+              No day
+            </button>
+            <button type="button" aria-pressed={dayMode === "day"} onClick={() => setDayMode("day")}>
+              Pick day
+            </button>
           </div>
         </div>
         {dayMode === "day" && validMonth && (
           <div className="bud-row" style={{ marginTop: 8 }}>
-            <label className="sr" htmlFor="bud-x-date">Day</label>
-            <input id="bud-x-date" type="date" className="bud-grow" value={date} min={`${validMonth}-01`} max={`${validMonth}-${daysIn(validMonth)}`}
-              onChange={(e) => setDate(e.target.value)} aria-invalid={!!errors.day || undefined} />
+            <label className="sr" htmlFor="bud-x-date">
+              Day
+            </label>
+            <input
+              id="bud-x-date"
+              type="date"
+              className="bud-grow"
+              value={date}
+              min={`${validMonth}-01`}
+              max={`${validMonth}-${daysIn(validMonth)}`}
+              onChange={(e) => setDate(e.target.value)}
+              aria-invalid={!!errors.day || undefined}
+            />
           </div>
         )}
         {savedAs && <div className="help">{savedAs}</div>}
@@ -134,15 +231,37 @@ export function ExpenseSheet({ month, people: initialPeople, expense, member, on
       </div>
       <div className="field">
         <label htmlFor="bud-x-paid">Paid by</label>
-        <select id="bud-x-paid" value={paidBy} onChange={(e) => setPaidBy(e.target.value === "" ? "" : Number(e.target.value))} aria-invalid={!!errors.paidBy || undefined}>
+        <select
+          id="bud-x-paid"
+          value={paidBy}
+          onChange={(e) => setPaidBy(e.target.value === "" ? "" : Number(e.target.value))}
+          aria-invalid={!!errors.paidBy || undefined}
+        >
           {paidBy === "" && <option value="">Choose…</option>}
-          {payers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.archived ? " (archived)" : ""}</option>)}
+          {payers.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+              {p.archived ? " (archived)" : ""}
+            </option>
+          ))}
         </select>
         <FieldError text={errors.paidBy} />
       </div>
       <div className="field">
-        <PeopleChips id="bud-x-split" choices={people} selected={split} onChange={setSplit} error={errors.splitIds} onUnauthorized={onUnauthorized} noAdd={member}
-          onPersonAdded={(p) => { setPeople([...people, p]); setSplit([...split, p.id]); if (paidBy === "") setPaidBy(p.id); }} />
+        <PeopleChips
+          id="bud-x-split"
+          choices={people}
+          selected={split}
+          onChange={setSplit}
+          error={errors.splitIds}
+          onUnauthorized={onUnauthorized}
+          noAdd={member}
+          onPersonAdded={(p) => {
+            setPeople([...people, p]);
+            setSplit([...split, p.id]);
+            if (paidBy === "") setPaidBy(p.id);
+          }}
+        />
         <SplitPreview amountText={amount} ids={split} people={people} />
       </div>
     </Sheet>

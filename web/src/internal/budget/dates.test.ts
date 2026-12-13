@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, dateLabel, daysIn, entryDay, isDate, monthEnd, monthLabel, parseMonth, pdfName, thisMonth } from "./dates";
+import {
+  addMonths,
+  dateLabel,
+  daysIn,
+  entryDay,
+  isDate,
+  monthEnd,
+  monthLabel,
+  parseMonth,
+  pdfName,
+  thisMonth,
+} from "./dates";
 
 describe("budget dates", () => {
   it("parses months within the allowed range", () => {
     expect(parseMonth("2026-09")).toBe("2026-09");
     expect(parseMonth(" 2026-09 ")).toBe("2026-09");
-    for (const bad of ["2026-9", "2026-13", "2026-00", "1999-12", "2101-01", "", "sep", null, undefined]) expect(parseMonth(bad), String(bad)).toBeNull();
+    for (const bad of ["2026-9", "2026-13", "2026-00", "1999-12", "2101-01", "", "sep", null, undefined])
+      expect(parseMonth(bad), String(bad)).toBeNull();
   });
   it("knows month lengths and moves between months", () => {
     expect(daysIn("2026-02")).toBe(28);

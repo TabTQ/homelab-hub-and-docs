@@ -51,17 +51,33 @@ function renderText(n: PMNode, key: string): ReactNode {
   const marks: PMMark[] = Array.isArray(n.marks) ? n.marks : [];
   for (const m of marks) {
     switch (m.type) {
-      case "bold": el = <strong>{el}</strong>; break;
-      case "italic": el = <em>{el}</em>; break;
-      case "underline": el = <u>{el}</u>; break;
-      case "strike": el = <s>{el}</s>; break;
-      case "code": el = <code>{el}</code>; break;
+      case "bold":
+        el = <strong>{el}</strong>;
+        break;
+      case "italic":
+        el = <em>{el}</em>;
+        break;
+      case "underline":
+        el = <u>{el}</u>;
+        break;
+      case "strike":
+        el = <s>{el}</s>;
+        break;
+      case "code":
+        el = <code>{el}</code>;
+        break;
       case "link": {
         const href = safeHref(m.attrs?.href);
-        if (href) el = <a href={href} target="_blank" rel="noopener noreferrer nofollow">{el}</a>;
+        if (href)
+          el = (
+            <a href={href} target="_blank" rel="noopener noreferrer nofollow">
+              {el}
+            </a>
+          );
         break;
       }
-      default: break; // unknown marks are ignored, the text stays
+      default:
+        break; // unknown marks are ignored, the text stays
     }
   }
   return <Fragment key={key}>{el}</Fragment>;
@@ -71,41 +87,76 @@ function renderNode(n: PMNode, ctx: RenderContext, key: string, slug: (t: string
   if (!n || typeof n !== "object") return null;
   const a = n.attrs ?? {};
   switch (n.type) {
-    case "text": return renderText(n, key);
-    case "paragraph": return <p key={key}>{kids(n, ctx, key, slug)}</p>;
+    case "text":
+      return renderText(n, key);
+    case "paragraph":
+      return <p key={key}>{kids(n, ctx, key, slug)}</p>;
     case "heading": {
       const level = Math.min(4, Math.max(1, Number(a.level) || 2));
       return createElement(`h${level}`, { key, id: slug(textOf(n)) }, ...kids(n, ctx, key, slug));
     }
-    case "bulletList": return <ul key={key}>{kids(n, ctx, key, slug)}</ul>;
-    case "orderedList": return <ol key={key} start={Number.isInteger(a.start) ? a.start : undefined}>{kids(n, ctx, key, slug)}</ol>;
-    case "listItem": return <li key={key}>{kids(n, ctx, key, slug)}</li>;
-    case "taskList": return <ul key={key} className="dx-tasks">{kids(n, ctx, key, slug)}</ul>;
-    case "taskItem": return (
-      <li key={key} className={a.checked ? "done" : undefined}>
-        <input type="checkbox" checked={!!a.checked} disabled readOnly aria-label={a.checked ? "done" : "not done"} />
-        <div>{kids(n, ctx, key, slug)}</div>
-      </li>
-    );
-    case "blockquote": return <blockquote key={key}>{kids(n, ctx, key, slug)}</blockquote>;
-    case "horizontalRule": return <hr key={key} />;
-    case "hardBreak": return <br key={key} />;
-    case "codeBlock": return <CodeBlock key={key} code={textOf(n)} language={typeof a.language === "string" ? a.language : ""} />;
-    case "table": return (
-      <div key={key} className="dx-tablewrap"><table><tbody>{kids(n, ctx, key, slug)}</tbody></table></div>
-    );
-    case "tableRow": return <tr key={key}>{kids(n, ctx, key, slug)}</tr>;
+    case "bulletList":
+      return <ul key={key}>{kids(n, ctx, key, slug)}</ul>;
+    case "orderedList":
+      return (
+        <ol key={key} start={Number.isInteger(a.start) ? a.start : undefined}>
+          {kids(n, ctx, key, slug)}
+        </ol>
+      );
+    case "listItem":
+      return <li key={key}>{kids(n, ctx, key, slug)}</li>;
+    case "taskList":
+      return (
+        <ul key={key} className="dx-tasks">
+          {kids(n, ctx, key, slug)}
+        </ul>
+      );
+    case "taskItem":
+      return (
+        <li key={key} className={a.checked ? "done" : undefined}>
+          <input type="checkbox" checked={!!a.checked} disabled readOnly aria-label={a.checked ? "done" : "not done"} />
+          <div>{kids(n, ctx, key, slug)}</div>
+        </li>
+      );
+    case "blockquote":
+      return <blockquote key={key}>{kids(n, ctx, key, slug)}</blockquote>;
+    case "horizontalRule":
+      return <hr key={key} />;
+    case "hardBreak":
+      return <br key={key} />;
+    case "codeBlock":
+      return <CodeBlock key={key} code={textOf(n)} language={typeof a.language === "string" ? a.language : ""} />;
+    case "table":
+      return (
+        <div key={key} className="dx-tablewrap">
+          <table>
+            <tbody>{kids(n, ctx, key, slug)}</tbody>
+          </table>
+        </div>
+      );
+    case "tableRow":
+      return <tr key={key}>{kids(n, ctx, key, slug)}</tr>;
     case "tableHeader":
     case "tableCell": {
-      const props = { key, colSpan: a.colspan > 1 ? a.colspan : undefined, rowSpan: a.rowspan > 1 ? a.rowspan : undefined };
-      return n.type === "tableHeader" ? <th {...props}>{kids(n, ctx, key, slug)}</th> : <td {...props}>{kids(n, ctx, key, slug)}</td>;
+      const props = {
+        key,
+        colSpan: a.colspan > 1 ? a.colspan : undefined,
+        rowSpan: a.rowspan > 1 ? a.rowspan : undefined,
+      };
+      return n.type === "tableHeader" ? (
+        <th {...props}>{kids(n, ctx, key, slug)}</th>
+      ) : (
+        <td {...props}>{kids(n, ctx, key, slug)}</td>
+      );
     }
     case "image": {
       if (typeof a.sha !== "string") return null;
       const width = Number.isInteger(a.width) ? `${a.width}%` : undefined;
       return (
         <figure key={key} className="dx-figure">
-          <div className="dx-img"><img src={ctx.assetUrl(a.sha)} alt={a.alt ?? ""} style={width ? { width } : undefined} loading="lazy" /></div>
+          <div className="dx-img">
+            <img src={ctx.assetUrl(a.sha)} alt={a.alt ?? ""} style={width ? { width } : undefined} loading="lazy" />
+          </div>
           {a.caption ? <figcaption>{a.caption}</figcaption> : null}
         </figure>
       );
@@ -135,16 +186,26 @@ function renderNode(n: PMNode, ctx: RenderContext, key: string, slug: (t: string
       const ext = (name.split(".").pop() ?? "").slice(0, 4).toUpperCase();
       return (
         <a key={key} className="dx-attach" href={ctx.assetUrl(a.sha)} download={name}>
-          <span className="ic" aria-hidden="true">{ext || "FILE"}</span>
-          <span><b>{name}</b><br /><span className="hint">{fmtBytes(Number(a.size) || 0)} · download</span></span>
+          <span className="ic" aria-hidden="true">
+            {ext || "FILE"}
+          </span>
+          <span>
+            <b>{name}</b>
+            <br />
+            <span className="hint">{fmtBytes(Number(a.size) || 0)} · download</span>
+          </span>
         </a>
       );
     }
     case "mermaid": {
-      const sha = ctx.dark ? a.darkSvg ?? a.lightSvg : a.lightSvg ?? a.darkSvg;
+      const sha = ctx.dark ? (a.darkSvg ?? a.lightSvg) : (a.lightSvg ?? a.darkSvg);
       if (typeof sha === "string") {
         // SVG through <img> only: scripts in an SVG never run there (D13).
-        return <figure key={key} className="dx-figure dx-mermaid"><img src={ctx.assetUrl(sha)} alt="Diagram" loading="lazy" /></figure>;
+        return (
+          <figure key={key} className="dx-figure dx-mermaid">
+            <img src={ctx.assetUrl(sha)} alt="Diagram" loading="lazy" />
+          </figure>
+        );
       }
       return <CodeBlock key={key} code={String(a.source ?? "")} language="mermaid" />;
     }
@@ -153,22 +214,41 @@ function renderNode(n: PMNode, ctx: RenderContext, key: string, slug: (t: string
       const label = String(a.label ?? "page");
       // The context decides the target; the scheme is still checked here (internal routes are "#/…").
       const href = r.href && (r.href.startsWith("#/") ? r.href : safeHref(r.href));
-      return href ? <a key={key} className="dx-xlink" href={href} title={r.title}>{label}</a>
-        : <span key={key} className="dx-xtext" title={r.title}>{label}</span>;
+      return href ? (
+        <a key={key} className="dx-xlink" href={href} title={r.title}>
+          {label}
+        </a>
+      ) : (
+        <span key={key} className="dx-xtext" title={r.title}>
+          {label}
+        </span>
+      );
     }
-    case "webappEmbed": return ctx.embed(a, key);
-    default: return null;
+    case "webappEmbed":
+      return ctx.embed(a, key);
+    default:
+      return null;
   }
 }
 
-type Hast = { type: string; value?: string; tagName?: string; properties?: { className?: string[] }; children?: Hast[] };
+type Hast = {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: { className?: string[] };
+  children?: Hast[];
+};
 
 function hastToReact(nodes: Hast[], key: string): ReactNode[] {
   return nodes.map((h, i) => {
     if (h.type === "text") return h.value ?? "";
     if (h.type === "element") {
       const cls = h.properties?.className?.filter((c) => /^hljs-[a-z_-]+$/.test(c)).join(" ");
-      return <span key={`${key}.${i}`} className={cls || undefined}>{hastToReact(h.children ?? [], `${key}.${i}`)}</span>;
+      return (
+        <span key={`${key}.${i}`} className={cls || undefined}>
+          {hastToReact(h.children ?? [], `${key}.${i}`)}
+        </span>
+      );
     }
     return null;
   });
@@ -181,19 +261,38 @@ export function CodeBlock({ code, language }: { code: string; language: string }
   useEffect(() => {
     let live = true;
     if (!language || language === "plain" || language === "text" || code.length > 100_000) return;
-    import("./highlight").then((m) => {
-      const tree = m.highlight(code, language);
-      if (live && tree) setHl(hastToReact(tree as Hast[], "h"));
-    }).catch(() => { /* no highlighting: plain text is fine */ });
-    return () => { live = false; };
+    import("./highlight")
+      .then((m) => {
+        const tree = m.highlight(code, language);
+        if (live && tree) setHl(hastToReact(tree as Hast[], "h"));
+      })
+      .catch(() => {
+        /* no highlighting: plain text is fine */
+      });
+    return () => {
+      live = false;
+    };
   }, [code, language]);
   const copy = () => {
-    navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
+    navigator.clipboard
+      ?.writeText(code)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {});
   };
   return (
     <div className="dx-code">
-      <div className="ch"><span>{language || "code"}</span><button type="button" onClick={copy}>{copied ? "Copied" : "Copy"}</button></div>
-      <pre><code>{hl ?? code}</code></pre>
+      <div className="ch">
+        <span>{language || "code"}</span>
+        <button type="button" onClick={copy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre>
+        <code>{hl ?? code}</code>
+      </pre>
     </div>
   );
 }

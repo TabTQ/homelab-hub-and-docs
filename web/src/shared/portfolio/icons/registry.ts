@@ -12,6 +12,15 @@ import { PROJECT_ICONS } from "./projects";
 
 /** Every icon, by key. */
 export const ICONS: Record<string, IconDef> = {
-  ...CLOUD_ICONS, ...LANG_ICONS, ...DATA_ICONS, ...PYECO_ICONS, ...AUTO_ICONS, ...INFRA_ICONS, ...AI_ICONS, ...TOOL_ICONS, ...EMBEDDED_ICONS, ...PROJECT_ICONS,
+  ...CLOUD_ICONS,
+  ...LANG_ICONS,
+  ...DATA_ICONS,
+  ...PYECO_ICONS,
+  ...AUTO_ICONS,
+  ...INFRA_ICONS,
+  ...AI_ICONS,
+  ...TOOL_ICONS,
+  ...EMBEDDED_ICONS,
+  ...PROJECT_ICONS,
 };
 export type { IconDef };

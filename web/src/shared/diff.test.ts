@@ -21,10 +21,21 @@ describe("diffLines", () => {
     expect(d[2]).toEqual({ type: "same", text: "x: 1" });
   });
   it("rebuilds both sides exactly", () => {
-    const a = "1\n2\n3\n4\n5\n6", b = "1\n3\n4\nX\n5\n7\n8";
+    const a = "1\n2\n3\n4\n5\n6",
+      b = "1\n3\n4\nX\n5\n7\n8";
     const d = diffLines(a, b);
-    expect(d.filter((l) => l.type !== "add").map((l) => l.text).join("\n")).toBe(a);
-    expect(d.filter((l) => l.type !== "del").map((l) => l.text).join("\n")).toBe(b);
+    expect(
+      d
+        .filter((l) => l.type !== "add")
+        .map((l) => l.text)
+        .join("\n"),
+    ).toBe(a);
+    expect(
+      d
+        .filter((l) => l.type !== "del")
+        .map((l) => l.text)
+        .join("\n"),
+    ).toBe(b);
   });
   it("copes with empty and huge inputs", () => {
     expect(hasChanges(diffLines("", "x"))).toBe(true);

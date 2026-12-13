@@ -32,7 +32,24 @@ describe("budget money", () => {
     expect(parseRupees("100000000")).toBe(MAX_PAISE);
     // 0.1 + 0.2 style float errors cannot happen: 1850.50 is exactly 185050
     expect(parseRupees("0.29")).toBe(29);
-    for (const bad of ["", " ", ".", "0", "0.00", "1e3", "-5", "1.234", "abc", "12a", "99999999999", "100000000.01", "1,,000", ",100", "1.2.3", "+5"]) {
+    for (const bad of [
+      "",
+      " ",
+      ".",
+      "0",
+      "0.00",
+      "1e3",
+      "-5",
+      "1.234",
+      "abc",
+      "12a",
+      "99999999999",
+      "100000000.01",
+      "1,,000",
+      ",100",
+      "1.2.3",
+      "+5",
+    ]) {
       expect(parseRupees(bad), bad).toBeNull();
     }
   });
@@ -44,14 +61,21 @@ describe("budget money", () => {
   });
 
   it("splits like the server", () => {
-    expect(splitPaise(185050, [3, 1, 2])).toEqual([{ id: 1, paise: 61684 }, { id: 2, paise: 61683 }, { id: 3, paise: 61683 }]);
+    expect(splitPaise(185050, [3, 1, 2])).toEqual([
+      { id: 1, paise: 61684 },
+      { id: 2, paise: 61683 },
+      { id: 3, paise: 61683 },
+    ]);
     expect(splitPaise(119900, [1, 2, 3]).map((s) => s.paise)).toEqual([39967, 39967, 39966]);
     expect(splitPaise(1, [1, 2, 3]).map((s) => s.paise)).toEqual([1, 0, 0]);
     expect(splitPaise(100, [])).toEqual([]);
     for (let i = 0; i < 500; i++) {
       const n = 1 + (i % 50);
       const amount = 1 + ((i * 7919 * 104729) % MAX_PAISE);
-      const s = splitPaise(amount, Array.from({ length: n }, (_, k) => k + 1));
+      const s = splitPaise(
+        amount,
+        Array.from({ length: n }, (_, k) => k + 1),
+      );
       expect(s.reduce((a, b) => a + b.paise, 0)).toBe(amount);
       expect(Math.max(...s.map((x) => x.paise)) - Math.min(...s.map((x) => x.paise))).toBeLessThanOrEqual(1);
     }

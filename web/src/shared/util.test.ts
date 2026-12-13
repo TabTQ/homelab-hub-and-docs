@@ -13,7 +13,14 @@ describe("util", () => {
     expect(safeHref("https://x.dev/a")).toBe("https://x.dev/a");
     expect(safeHref("http://192.168.10.5:3000/")).toBe("http://192.168.10.5:3000/");
     expect(safeHref("/portfolio")).toBe("/portfolio");
-    for (const bad of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd", " javascript:alert(1)"]) {
+    for (const bad of [
+      "javascript:alert(1)",
+      "JaVaScRiPt:alert(1)",
+      "data:text/html,x",
+      "vbscript:x",
+      "file:///etc/passwd",
+      " javascript:alert(1)",
+    ]) {
       expect(safeHref(bad), bad).toBeUndefined();
     }
     expect(safeHref(null)).toBeUndefined();
@@ -41,7 +48,15 @@ describe("util", () => {
 import { slugify, SLUG_RE } from "./util";
 describe("slugify", () => {
   it("makes what the server accepts from any title", () => {
-    for (const t of ["Power System Monitor", "  Réseau  & VPN!! ", "a__b--c", "X".repeat(100), "2024 Report", "---", "ÄÖÜ café"]) {
+    for (const t of [
+      "Power System Monitor",
+      "  Réseau  & VPN!! ",
+      "a__b--c",
+      "X".repeat(100),
+      "2024 Report",
+      "---",
+      "ÄÖÜ café",
+    ]) {
       const s = slugify(t);
       expect(s === "" || SLUG_RE.test(s), `${t} -> ${s}`).toBe(true);
     }
@@ -58,7 +73,9 @@ describe("portfolio links", () => {
       { label: "Live page", href: "https://demo.example.org/" },
       { label: "Source on GitHub", href: "https://github.com/x/y" },
     ]);
-    expect(projectLinks({ repo: "https://github.com/x/y", live: null })).toEqual([{ label: "Source on GitHub", href: "https://github.com/x/y" }]);
+    expect(projectLinks({ repo: "https://github.com/x/y", live: null })).toEqual([
+      { label: "Source on GitHub", href: "https://github.com/x/y" },
+    ]);
     expect(projectLinks({ repo: null, live: null })).toEqual([]);
   });
   it("never turns a non-http(s) project or device link into a link", () => {
@@ -67,7 +84,9 @@ describe("portfolio links", () => {
     expect(deviceLinks({ url: "ftp://example.org/x" })).toEqual([]);
   });
   it("gives a homelab device one interactive-page link when it has a url", () => {
-    expect(deviceLinks({ url: "https://pve.example.org/" })).toEqual([{ label: "Interactive page", href: "https://pve.example.org/" }]);
+    expect(deviceLinks({ url: "https://pve.example.org/" })).toEqual([
+      { label: "Interactive page", href: "https://pve.example.org/" },
+    ]);
     expect(deviceLinks({})).toEqual([]);
     expect(deviceLinks({ url: null })).toEqual([]);
   });

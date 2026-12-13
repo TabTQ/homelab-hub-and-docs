@@ -27,9 +27,15 @@ export function QuestsScreen() {
 
   return (
     <div className="sc">
-      <ScreenTitle eyebrow="Experience" title="Quest log" sub="Past and current roles. Pick one to read what I did there." />
+      <ScreenTitle
+        eyebrow="Experience"
+        title="Quest log"
+        sub="Past and current roles. Pick one to read what I did there."
+      />
       <FilterBar />
-      {roles.length === 0 ? <p className="sub">No roles listed yet.</p> : (
+      {roles.length === 0 ? (
+        <p className="sub">No roles listed yet.</p>
+      ) : (
         <div className="split">
           <aside>
             <Rule>Roles</Rule>
@@ -39,16 +45,29 @@ export function QuestsScreen() {
                 const act = isActiveRole(r.duration);
                 return (
                   <li key={r.id} className={dim ? "sc-dim" : undefined}>
-                    <button id={"role-" + r.id} type="button" aria-current={r.id === cur?.id ? "true" : undefined} tabIndex={r.id === cur?.id ? 0 : -1} onClick={() => setSel(r.id)}>
+                    <button
+                      id={"role-" + r.id}
+                      type="button"
+                      aria-current={r.id === cur?.id ? "true" : undefined}
+                      tabIndex={r.id === cur?.id ? 0 : -1}
+                      onClick={() => setSel(r.id)}
+                    >
                       <span className={"gem " + (act ? "up" : "unknown")} aria-hidden="true" />
-                      <span className="t"><b>{r.role}</b><span>{r.company} · {r.duration}</span></span>
+                      <span className="t">
+                        <b>{r.role}</b>
+                        <span>
+                          {r.company} · {r.duration}
+                        </span>
+                      </span>
                       <span className="tag">{act ? "Active" : "Done"}</span>
                     </button>
                   </li>
                 );
               })}
             </ul>
-            <div className="ed-row"><AddBtn label="role" resource="experiences" /></div>
+            <div className="ed-row">
+              <AddBtn label="role" resource="experiences" />
+            </div>
           </aside>
           {cur && (
             <article className="panel sc-detail" aria-live="polite">
@@ -56,22 +75,44 @@ export function QuestsScreen() {
                 <div>
                   <div className="eyebrow">{isActiveRole(cur.duration) ? "Current role" : "Past role"}</div>
                   <h2 className="sc-h">{cur.role}</h2>
-                  <div className="sub sc-meta">{cur.company} · {cur.duration}{cur.location ? ` · ${cur.location}` : ""}</div>
+                  <div className="sub sc-meta">
+                    {cur.company} · {cur.duration}
+                    {cur.location ? ` · ${cur.location}` : ""}
+                  </div>
                   {cur.client && <div className="sub sc-meta">Client: {cur.client}</div>}
                 </div>
-                <div className="ed-actions"><EditBtn label={`role: ${cur.role}`} resource="experiences" id={cur.dbId} text="Edit role" /></div>
+                <div className="ed-actions">
+                  <EditBtn label={`role: ${cur.role}`} resource="experiences" id={cur.dbId} text="Edit role" />
+                </div>
               </header>
               <p className="sc-text">{cur.summary}</p>
               {(cur.highlights.length > 0 || edit) && (
                 <>
                   <Rule>Objectives completed</Rule>
-                  <div className="ed-row"><EditBtn label={`highlights: ${cur.role}`} resource="experiences" id={cur.dbId} text="Edit highlights" /></div>
+                  <div className="ed-row">
+                    <EditBtn
+                      label={`highlights: ${cur.role}`}
+                      resource="experiences"
+                      id={cur.dbId}
+                      text="Edit highlights"
+                    />
+                  </div>
                   <div className="grid sc-perks">
-                    {cur.highlights.map((h, i) => <div key={i} className="perk" style={{ "--tier": "var(--accent)" } as React.CSSProperties}><i /><span>{h}</span></div>)}
+                    {cur.highlights.map((h, i) => (
+                      <div key={i} className="perk" style={{ "--tier": "var(--accent)" } as React.CSSProperties}>
+                        <i />
+                        <span>{h}</span>
+                      </div>
+                    ))}
                   </div>
                 </>
               )}
-              {(cur.skills.length > 0 || cur.tags.length > 0) && (<><Rule>Skills used</Rule><SkillChips skills={cur.skills} tags={cur.tags} icons /></>)}
+              {(cur.skills.length > 0 || cur.tags.length > 0) && (
+                <>
+                  <Rule>Skills used</Rule>
+                  <SkillChips skills={cur.skills} tags={cur.tags} icons />
+                </>
+              )}
             </article>
           )}
         </div>

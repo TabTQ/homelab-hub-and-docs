@@ -4,32 +4,163 @@ import { ToastProvider } from "../../components/Toast";
 import type { Portfolio } from "../../types";
 import { PortfolioShell } from "../PortfolioShell";
 
-const dev = (id: string, name: string, extra = {}) => ({ dbId: 1, id, key: id, cat: id, name, ip: null, summary: "sum " + name, url: null, hw: [{ component: "CPU", spec: "4 cores" }], skills: [], t: name.toLowerCase(), containers: [], services: [], network: [], ...extra });
+const dev = (id: string, name: string, extra = {}) => ({
+  dbId: 1,
+  id,
+  key: id,
+  cat: id,
+  name,
+  ip: null,
+  summary: "sum " + name,
+  url: null,
+  hw: [{ component: "CPU", spec: "4 cores" }],
+  skills: [],
+  t: name.toLowerCase(),
+  containers: [],
+  services: [],
+  network: [],
+  ...extra,
+});
 const data = {
-  profile: { name: "Ada Test", title: "Engineer", location: "Here", status: "remote", bio: ["Bio one", "Bio two"], email: "a@example.com", socials: { github: "https://github.com/x", githubLabel: "github.com/x", evil: "javascript:alert(1)" }, stats: [], skills: [], t: "" },
+  profile: {
+    name: "Ada Test",
+    title: "Engineer",
+    location: "Here",
+    status: "remote",
+    bio: ["Bio one", "Bio two"],
+    email: "a@example.com",
+    socials: { github: "https://github.com/x", githubLabel: "github.com/x", evil: "javascript:alert(1)" },
+    stats: [],
+    skills: [],
+    t: "",
+  },
   experience: [
-    { id: "e1", dbId: 1, role: "Lead Role", company: "Acme", client: null, duration: "2024 – Present", location: "Town", summary: "Lead summary", highlights: ["Did a big thing"], skills: ["Py"], tags: [], t: "lead py" },
-    { id: "e2", dbId: 2, role: "Old Role", company: "Beta", client: null, duration: "2020 – 2022", location: null, summary: "Old summary", highlights: ["Did an old thing"], skills: ["Go"], tags: [], t: "old go" },
+    {
+      id: "e1",
+      dbId: 1,
+      role: "Lead Role",
+      company: "Acme",
+      client: null,
+      duration: "2024 – Present",
+      location: "Town",
+      summary: "Lead summary",
+      highlights: ["Did a big thing"],
+      skills: ["Py"],
+      tags: [],
+      t: "lead py",
+    },
+    {
+      id: "e2",
+      dbId: 2,
+      role: "Old Role",
+      company: "Beta",
+      client: null,
+      duration: "2020 – 2022",
+      location: null,
+      summary: "Old summary",
+      highlights: ["Did an old thing"],
+      skills: ["Go"],
+      tags: [],
+      t: "old go",
+    },
   ],
   projects: [
-    { id: "p1", dbId: 1, kind: "flagship", title: "Alpha", description: "alpha d", repo: "https://github.com/x/a", live: null, type: "Data", skills: ["Py"], tags: [], t: "alpha py" },
-    { id: "p2", dbId: 2, kind: "small", title: "Beta", description: "beta d", repo: null, live: null, type: "Code", skills: ["Go"], tags: [], t: "beta go" },
+    {
+      id: "p1",
+      dbId: 1,
+      kind: "flagship",
+      title: "Alpha",
+      description: "alpha d",
+      repo: "https://github.com/x/a",
+      live: null,
+      type: "Data",
+      skills: ["Py"],
+      tags: [],
+      t: "alpha py",
+    },
+    {
+      id: "p2",
+      dbId: 2,
+      kind: "small",
+      title: "Beta",
+      description: "beta d",
+      repo: null,
+      live: null,
+      type: "Code",
+      skills: ["Go"],
+      tags: [],
+      t: "beta go",
+    },
   ],
   education: [
-    { id: "d1", dbId: 1, type: "Degree", title: "BTech", inst: "Uni", date: "2020", desc: "Studied things", url: null, skills: [], t: "btech" },
-    { id: "d2", dbId: 2, type: "Certification", title: "Cert", inst: "Org", date: "2022", desc: null, url: "https://example.com/c", skills: [], t: "cert" },
+    {
+      id: "d1",
+      dbId: 1,
+      type: "Degree",
+      title: "BTech",
+      inst: "Uni",
+      date: "2020",
+      desc: "Studied things",
+      url: null,
+      skills: [],
+      t: "btech",
+    },
+    {
+      id: "d2",
+      dbId: 2,
+      type: "Certification",
+      title: "Cert",
+      inst: "Org",
+      date: "2022",
+      desc: null,
+      url: "https://example.com/c",
+      skills: [],
+      t: "cert",
+    },
   ],
   homelab: [
-    dev("proxmox", "Node One", { containers: [{ dbId: 1, id: "lxc-100", name: "Box", ip: null, purpose: "Web", res: "2C", status: "Active", skills: [], t: "box" }] }),
-    dev("pi", "Pi Two", { services: [{ dbId: 1, id: "s1", name: "Svc", ct: null, port: "80", fn: "Serve", skills: [], t: "svc" }] }),
+    dev("proxmox", "Node One", {
+      containers: [
+        {
+          dbId: 1,
+          id: "lxc-100",
+          name: "Box",
+          ip: null,
+          purpose: "Web",
+          res: "2C",
+          status: "Active",
+          skills: [],
+          t: "box",
+        },
+      ],
+    }),
+    dev("pi", "Pi Two", {
+      services: [{ dbId: 1, id: "s1", name: "Svc", ct: null, port: "80", fn: "Serve", skills: [], t: "svc" }],
+    }),
   ],
   skills: [{ id: 1, name: "G", icon: "", skills: [{ id: 1, l: "Py", n: 2 }] }],
 } as unknown as Portfolio;
 
-vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  },
+);
 window.scrollTo = () => {};
-const mount = (tab: string, d = data) => { location.hash = "#/" + tab; return render(<ToastProvider><PortfolioShell data={d} /></ToastProvider>); };
-afterEach(() => { location.hash = ""; });
+const mount = (tab: string, d = data) => {
+  location.hash = "#/" + tab;
+  return render(
+    <ToastProvider>
+      <PortfolioShell data={d} />
+    </ToastProvider>,
+  );
+};
+afterEach(() => {
+  location.hash = "";
+});
 
 describe("quests", () => {
   it("selects the first role and changes the detail on click and arrow keys", async () => {

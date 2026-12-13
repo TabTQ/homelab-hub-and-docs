@@ -26,7 +26,10 @@ export function applyTheme(t: ThemeChoice): void {
   const root = document.documentElement;
   stopWatching?.();
   stopWatching = null;
-  const set = (light: boolean) => { if (light) root.dataset.theme = "light"; else root.removeAttribute("data-theme"); };
+  const set = (light: boolean) => {
+    if (light) root.dataset.theme = "light";
+    else root.removeAttribute("data-theme");
+  };
   if (t === "system") {
     set(osPrefersLight());
     const mq = window.matchMedia?.(QUERY);
@@ -38,7 +41,11 @@ export function applyTheme(t: ThemeChoice): void {
   } else {
     set(t === "light");
   }
-  try { localStorage.setItem(KEY, t); } catch { /* private window: the choice just is not remembered */ }
+  try {
+    localStorage.setItem(KEY, t);
+  } catch {
+    /* private window: the choice just is not remembered */
+  }
 }
 
 export function nextTheme(t: ThemeChoice): ThemeChoice {

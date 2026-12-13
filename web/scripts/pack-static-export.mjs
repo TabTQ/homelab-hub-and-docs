@@ -12,20 +12,32 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const dist = resolve(process.argv[2] ?? join(here, "../dist"));
 const res = resolve(process.argv[3] ?? join(here, "../../docs-internal/src/main/resources"));
 
-const PARTS = [["docs-public", "viewer"], ["public", "portfolio"]];
+const PARTS = [
+  ["docs-public", "viewer"],
+  ["public", "portfolio"],
+];
 
 function walk(d) {
-  return readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+  return readdirSync(d).flatMap((f) => {
+    const p = join(d, f);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
 }
 
 const out = join(res, "static-export");
 rmSync(out, { recursive: true, force: true });
 for (const [from, to] of PARTS) {
   const src = join(dist, from);
-  if (!existsSync(join(src, "index.html"))) { console.error(`${src} has no index.html: build it first`); process.exit(2); }
+  if (!existsSync(join(src, "index.html"))) {
+    console.error(`${src} has no index.html: build it first`);
+    process.exit(2);
+  }
   const dest = join(out, to);
   cpSync(src, dest, { recursive: true, filter: (p) => !/avatar\.private\./.test(p) });
-  const files = walk(dest).map((p) => relative(dest, p).split("\\").join("/")).filter((p) => p !== "files.txt").sort();
+  const files = walk(dest)
+    .map((p) => relative(dest, p).split("\\").join("/"))
+    .filter((p) => p !== "files.txt")
+    .sort();
   writeFileSync(join(dest, "files.txt"), files.join("\n") + "\n");
   console.log(`${to}: ${files.length} files`);
 }

@@ -3,12 +3,27 @@ import { byWorst, duration, lights, percent } from "./uptime";
 import type { DashboardView } from "../shared/types";
 
 const view = {
-  groups: [{ kind: "group", id: "g0", name: "Proxmox", entries: [
-    { kind: "item", id: "g0.0", name: "PVE", statusId: "item:g0.0" },
-    { kind: "item", id: "g0.1", name: "No light", statusId: null },
-    { kind: "group", id: "g0.2", name: "Pi", entries: [{ kind: "item", id: "g0.2.0", name: "Grafana", statusId: "item:g0.2.0" }] },
-  ] }],
-  actions: [{ id: "wake", label: "Wake NAS", statusId: "action:wake" }, { id: "off", label: "Off", statusId: null }],
+  groups: [
+    {
+      kind: "group",
+      id: "g0",
+      name: "Proxmox",
+      entries: [
+        { kind: "item", id: "g0.0", name: "PVE", statusId: "item:g0.0" },
+        { kind: "item", id: "g0.1", name: "No light", statusId: null },
+        {
+          kind: "group",
+          id: "g0.2",
+          name: "Pi",
+          entries: [{ kind: "item", id: "g0.2.0", name: "Grafana", statusId: "item:g0.2.0" }],
+        },
+      ],
+    },
+  ],
+  actions: [
+    { id: "wake", label: "Wake NAS", statusId: "action:wake" },
+    { id: "off", label: "Off", statusId: null },
+  ],
 } as unknown as DashboardView;
 
 describe("uptime helpers", () => {
@@ -29,7 +44,11 @@ describe("uptime helpers", () => {
     expect(duration(52 * 3600_000)).toBe("2 d 4 h");
   });
   it("sorts the worst first and lights without data last", () => {
-    const rows = [{ name: "b" }, { name: "a", s: { uptimePercent: 99 } }, { name: "c", s: { uptimePercent: 50 } }] as any[];
+    const rows = [
+      { name: "b" },
+      { name: "a", s: { uptimePercent: 99 } },
+      { name: "c", s: { uptimePercent: 50 } },
+    ] as any[];
     expect(rows.sort(byWorst).map((r) => r.name)).toEqual(["c", "a", "b"]);
   });
 });
