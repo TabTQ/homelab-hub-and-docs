@@ -33,7 +33,7 @@ class SchemaAndPragmasTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", () -> "jdbc:sqlite:" + DIR.resolve("hub.db")
-                + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL");
+                + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE");
     }
 
     @AfterAll
@@ -54,6 +54,20 @@ class SchemaAndPragmasTest {
                 "project_skills", "unlinked_tags", "homelab_devices", "audit_log", "config_versions", "kv",
                 "flyway_schema_history");
         assertThat(tables).doesNotContain("diagrams", "admin_users");
+    }
+
+    @Autowired javax.sql.DataSource dataSource;
+
+    /** Read-then-write transactions take the write lock at BEGIN, so they wait (busy_timeout) instead of failing with SQLITE_BUSY. */
+    @Test
+    void transactionsBeginImmediateHereAndInProduction() throws Exception {
+        try (var c = dataSource.getConnection()) {
+            assertThat(c.unwrap(org.sqlite.SQLiteConnection.class).getConnectionConfig().getTransactionMode())
+                    .isEqualTo(org.sqlite.SQLiteConfig.TransactionMode.IMMEDIATE);
+        }
+        try (var in = getClass().getResourceAsStream("/application.yml")) {
+            assertThat(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains("&transaction_mode=IMMEDIATE");
+        }
     }
 
     @Test

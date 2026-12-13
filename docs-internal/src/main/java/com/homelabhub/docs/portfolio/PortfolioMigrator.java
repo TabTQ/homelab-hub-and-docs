@@ -61,7 +61,7 @@ public final class PortfolioMigrator {
         }
         try {
             Files.createDirectories(Path.of(dataDir));
-            String url = "jdbc:sqlite:" + Path.of(dataDir, "docs.db") + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL";
+            String url = "jdbc:sqlite:" + Path.of(dataDir, "docs.db") + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE";
             var ds = new org.springframework.jdbc.datasource.SingleConnectionDataSource(url, true);
             ds.setSuppressClose(true);
             try {

@@ -33,6 +33,6 @@ public final class TestSupport {
         r.add("HUB_DATA_DIR", dir::toString);
         r.add("hub.config.poll-millis", () -> 1000);
         r.add("spring.datasource.url", () -> "jdbc:sqlite:" + dir.resolve("hub.db")
-                + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL");
+                + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE");
     }
 }
