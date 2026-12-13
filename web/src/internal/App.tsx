@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../shared/api";
-import { AppHeader, AppShell, ThemeButton } from "../shared/app/AppShell";
+import { SearchPill, SideShell, ThemeButton, type NavItem } from "../shared/app/AppShell";
 import { AuthGate, type AuthStatus } from "../shared/app/AuthGate";
 import { useDownIndicator } from "../shared/app/downIndicator";
 import { ErrorBoundary } from "../shared/app/ErrorBoundary";
@@ -10,7 +10,6 @@ import { Loading } from "../shared/app/Status";
 import { useDocumentTitle } from "../shared/app/useDocumentTitle";
 import { useHashRoute } from "../shared/app/useHashRoute";
 import { useTheme } from "../shared/app/useTheme";
-import { Crest } from "../shared/components/Crest";
 import { Palette, openPalette, usePaletteHotkey, type PaletteItem } from "../shared/components/Palette";
 import type { EntryView, StatusEntry } from "../shared/types";
 import { ActionRunner, useRunAction } from "./components/ActionRunner";
@@ -35,12 +34,12 @@ const APP_NAME = "Homelab Hub";
 
 /** Every page in one table: the hash, the nav label, and the feature flag that hides it. Nav, palette and routing all read it. */
 const PAGES = [
-  { route: "dashboard", title: "Dashboard" },
-  { route: "uptime", title: "Uptime" },
-  { route: "config", title: "Config" },
-  { route: "budget", title: "Budget" },
-  { route: "docker", title: "Docker", feature: "docker" },
-  { route: "terminal", title: "Terminal", feature: "terminal" },
+  { route: "dashboard", title: "Dashboard", icon: "dashboard" },
+  { route: "uptime", title: "Uptime", icon: "uptime" },
+  { route: "config", title: "Config", icon: "config" },
+  { route: "budget", title: "Budget", icon: "budget" },
+  { route: "docker", title: "Docker", icon: "docker", feature: "docker" },
+  { route: "terminal", title: "Terminal", icon: "terminal", feature: "terminal" },
 ] as const;
 type Route = (typeof PAGES)[number]["route"];
 const hashOf = (r: Route) => (r === "dashboard" ? "#/" : `#/${r}`);
@@ -180,45 +179,40 @@ function Shell({
   // The terminal owns every key while it is open.
   useShortcuts(shortcuts, route !== "terminal");
 
-  const nav = [
+  const nav: NavItem[] = [
     ...visiblePages(features).map((p) => ({
       href: hashOf(p.route),
       label: p.title,
+      icon: p.icon,
       current: route === p.route,
       badge: p.route === "dashboard" && down > 0 ? down : null,
+      title: p.route === "dashboard" && down > 0 ? `${down} service${down === 1 ? "" : "s"} down` : undefined,
     })),
     ...(dash.data?.docsUrl
-      ? [{ href: dash.data.docsUrl, label: "Docs", title: "Docs (its own app, on the Docs LXC)" }]
+      ? [{ href: dash.data.docsUrl, label: "Docs", icon: "docs" as const, title: "Docs (its own app, on the Docs LXC)" }]
       : []),
   ];
-  const header = (
-    <AppHeader
-      brand={
-        <div className="brand">
-          <Crest className="crest" />
-          {APP_NAME}
-        </div>
-      }
+  const signOut = auth.mode !== "none" && auth.authenticated ? onLogout : null;
+  const frame = (children: ReactNode, opts?: { body?: string; main?: string }) => (
+    <SideShell
+      brandName={APP_NAME}
+      brandSub={dash.data?.title && dash.data.title !== APP_NAME ? dash.data.title : "Internal"}
       nav={nav}
-      actions={
+      railKey="hub-rail"
+      bodyClassName={opts?.body}
+      mainClassName={opts?.main}
+      user={signOut ? { name: "Admin", role: "Signed in", onSignOut: signOut } : null}
+      top={
         <>
+          <SearchPill label="Search services, actions and pages" onOpen={openPalette} />
           <span className="grow" />
-          <span className="scope" title="This app is only reachable from your LAN and Tailscale">
-            <b aria-hidden="true">●</b> Internal · LAN + Tailscale
-          </span>
+          <LivePill state={status.state} />
           <ThemeButton theme={theme} onCycle={cycleTheme} />
-          {auth.mode !== "none" && auth.authenticated && (
-            <button className="btn" onClick={onLogout}>
-              Sign out
-            </button>
-          )}
-          <button className="kbd-search" onClick={openPalette} aria-keyshortcuts="Control+K">
-            <span>Search services and actions</span>
-            <kbd>Ctrl K</kbd>
-          </button>
         </>
       }
-    />
+    >
+      {children}
+    </SideShell>
   );
 
   return (
@@ -226,7 +220,7 @@ function Shell({
       <Content
         route={route}
         go={go}
-        header={header}
+        frame={frame}
         dash={dash}
         status={status}
         onUnauthorized={onUnauthorized}
@@ -243,7 +237,7 @@ function Shell({
 function Content({
   route,
   go,
-  header,
+  frame,
   dash,
   status,
   onUnauthorized,
@@ -254,7 +248,7 @@ function Content({
 }: {
   route: Route;
   go: (r: Route) => void;
-  header: ReactNode;
+  frame: (children: ReactNode, opts?: { body?: string; main?: string }) => ReactNode;
   dash: ReturnType<typeof useDashboard>;
   status: StatusStream;
   onUnauthorized: () => void;
@@ -287,7 +281,7 @@ function Content({
       {
         group: "Commands",
         title: "Change theme",
-        hint: "Stone · Parchment · System",
+        hint: "Dark · Light · System",
         keywords: "dark light",
         run: cycleTheme,
       },
@@ -320,15 +314,18 @@ function Content({
   if (route === "terminal") {
     // Its own layout: the terminal fills the remaining height instead of sitting in the padded page flow.
     return (
-      <AppShell header={header}>
-        {page("the Terminal", "Loading the terminal…", <TerminalPage onUnauthorized={onUnauthorized} />)}
+      <>
+        {frame(page("the Terminal", "Loading the terminal…", <TerminalPage onUnauthorized={onUnauthorized} />), {
+          body: "term-body",
+        })}
         {paletteEl}
-      </AppShell>
+      </>
     );
   }
   return (
-    <AppShell header={header}>
-      <div className="wrap" style={{ paddingBottom: 80 }}>
+    <>
+      {frame(
+      <div className="page">
         {route === "config" &&
           page(
             "the Config page",
@@ -364,8 +361,28 @@ function Content({
               <Dashboard view={view} status={status} gotoConfig={() => go("config")} />
             </ErrorBoundary>
           ))}
-      </div>
+      </div>,
+      )}
       {paletteEl}
-    </AppShell>
+    </>
+  );
+}
+
+/** The live connection in the top bar: Live, or what is wrong with it. */
+function LivePill({ state }: { state: StatusStream["state"] }) {
+  const ok = state === "live";
+  const text =
+    state === "live"
+      ? "Live · LAN + Tailscale"
+      : state === "connecting"
+        ? "Connecting…"
+        : state === "signed-out"
+          ? "Signed out"
+          : "Reconnecting…";
+  return (
+    <span className={"scope live-pill" + (ok ? "" : " warn")} title="This app is only reachable from your LAN and Tailscale">
+      <span className="live-dot" aria-hidden="true" />
+      <span className="live-txt">{text}</span>
+    </span>
   );
 }

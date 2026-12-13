@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../shared/api";
-import { AppHeader, ThemeButton } from "../shared/app/AppShell";
+import { AppHeader, SearchPill, SideShell, ThemeButton, type NavItem } from "../shared/app/AppShell";
+import { Icon, Logo } from "../shared/app/icons";
 import { AuthGate, type AuthStatus } from "../shared/app/AuthGate";
 import { ErrorBoundary } from "../shared/app/ErrorBoundary";
 import { Loading } from "../shared/app/Status";
@@ -10,7 +11,6 @@ import { useHashRoute } from "../shared/app/useHashRoute";
 import { useTheme } from "../shared/app/useTheme";
 import { Palette, openPalette, usePaletteHotkey, type PaletteItem } from "../shared/components/Palette";
 import { useToast } from "../shared/components/Toast";
-import { Crest } from "../shared/components/Crest";
 import { qk } from "../shared/query";
 import { A, go, loadTree, when, type DocsConfig } from "./docsApi";
 import { githubGate, isBusyState, statusText, type GithubStatus } from "./githubUi";
@@ -221,16 +221,19 @@ function Shell({
   );
 
   const signOut = auth.mode !== "none" && auth.authenticated;
-  const hubLink = config?.hubUrl ? [{ href: config.hubUrl, label: "← Hub", title: "Back to the Homelab Hub" }] : [];
+  const hubLink: NavItem[] = config?.hubUrl
+    ? [{ href: config.hubUrl, label: "Hub", icon: "back", title: "Back to the Homelab Hub" }]
+    : [];
 
   if (route.name === "portfolio") {
     // Its own full-width page (the portfolio has its own section nav and search), with a small Docs header.
     const header = (
       <div className="wrap">
         <AppHeader
+          className="top dx-topstrip"
           brand={
             <div className="brand">
-              <Crest className="crest" />
+              <Logo />
               Docs
             </div>
           }
@@ -249,10 +252,7 @@ function Shell({
                   Sign out
                 </button>
               )}
-              <button className="kbd-search" onClick={openPalette} aria-keyshortcuts="Control+K">
-                <span>Search portfolio</span>
-                <kbd>Ctrl K</kbd>
-              </button>
+              <SearchPill label="Search portfolio" onOpen={openPalette} />
             </>
           }
         />
@@ -338,144 +338,141 @@ function Shell({
     </aside>
   );
 
+  const warnings = (
+    <>
+      {portfolioInfo && !portfolioInfo.upToDate && (
+        <a className="dx-warn" href="#/portfolio" title={portfolioInfo.lastError ?? ""}>
+          Portfolio out of date
+        </a>
+      )}
+      {routeInfo?.enabled && routeInfo.configError && (
+        <span className="dx-warn" title={routeInfo.configError}>
+          Cloudflare not configured
+        </span>
+      )}
+      {routeInfo?.enabled && routeInfo.hosts.some((h) => h.state === "error") && (
+        <span
+          className="dx-warn"
+          title={routeInfo.hosts
+            .filter((h) => h.state === "error")
+            .map((h) => `${h.host}: ${h.message}`)
+            .join("\n")}
+        >
+          Address not reachable yet: {routeInfo.hosts.filter((h) => h.state === "error").length}{" "}
+          <button className="btn sm" onClick={retryRoutes}>
+            Retry
+          </button>
+        </span>
+      )}
+      {routeInfo?.enabled &&
+        routeInfo.hosts.some((h) => h.state === "pending") &&
+        !routeInfo.hosts.some((h) => h.state === "error") && (
+          <span className="dx-warn" title="Cloudflare is being updated">
+            Connecting addresses…
+          </span>
+        )}
+      {ghText && ghStatus && (
+        <span className={`dx-ghstate ${ghText.tone}`} role="status" title={ghText.detail}>
+          <i className={`gem ${ghText.tone}`} />
+          {ghText.title}
+          {ghStatus.state === "error" && (
+            <button className="btn sm" onClick={retryGh}>
+              Retry
+            </button>
+          )}
+        </span>
+      )}
+      {publishInfo && !publishInfo.upToDate && (
+        <span className="dx-warn" title={publishInfo.lastError ?? ""}>
+          Public site out of date
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div className="dx-app">
-      <a className="skip-link" href="#main" onClick={skipToMain}>
-        Skip to content
-      </a>
-      <AppHeader
-        className="vh-top dx-bar"
-        navClassName="vh-tabs"
-        brand={
-          <div className="dx-brandrow">
-            <button
-              className="btn sm dx-menu"
-              onClick={() => setDrawer((d) => !d)}
-              aria-label="Pages"
-              aria-expanded={drawer}
-            >
-              ☰
-            </button>
-            <a className="vh-brand" href="#/">
-              <Crest className="crest" />
-              Docs
-            </a>
-          </div>
-        }
+      <SideShell
+        brandName="Docs"
+        brandSub="Homelab notes"
+        railKey="docs-rail"
+        mainClassName="dx-mainwrap"
         nav={[
-          { href: "#/", label: "Pages", current: route.name !== "trash" },
-          { href: "#/portfolio", label: "Portfolio", title: "Edit the public portfolio" },
-          { href: "#/trash", label: "Trash", current: route.name === "trash" },
+          { href: "#/", label: "Pages", icon: "docs", current: route.name !== "trash" },
+          { href: "#/portfolio", label: "Portfolio", icon: "portfolio", title: "Edit the public portfolio" },
+          { href: "#/trash", label: "Trash", icon: "trash", current: route.name === "trash" },
           ...hubLink,
         ]}
-        actions={
-          <div className="vh-actions">
-            {portfolioInfo && !portfolioInfo.upToDate && (
-              <a className="dx-warn" href="#/portfolio" title={portfolioInfo.lastError ?? ""}>
-                Portfolio out of date
-              </a>
-            )}
-            {routeInfo?.enabled && routeInfo.configError && (
-              <span className="dx-warn" title={routeInfo.configError}>
-                Cloudflare not configured
-              </span>
-            )}
-            {routeInfo?.enabled && routeInfo.hosts.some((h) => h.state === "error") && (
-              <span
-                className="dx-warn"
-                title={routeInfo.hosts
-                  .filter((h) => h.state === "error")
-                  .map((h) => `${h.host}: ${h.message}`)
-                  .join("\n")}
-              >
-                Address not reachable yet: {routeInfo.hosts.filter((h) => h.state === "error").length}{" "}
-                <button className="btn sm" onClick={retryRoutes}>
-                  Retry
-                </button>
-              </span>
-            )}
-            {routeInfo?.enabled &&
-              routeInfo.hosts.some((h) => h.state === "pending") &&
-              !routeInfo.hosts.some((h) => h.state === "error") && (
-                <span className="dx-warn" title="Cloudflare is being updated">
-                  Connecting addresses…
-                </span>
-              )}
-            {ghText && ghStatus && (
-              <span className={`dx-ghstate ${ghText.tone}`} role="status" title={ghText.detail}>
-                <i className={`gem ${ghText.tone}`} />
-                {ghText.title}
-                {ghStatus.state === "error" && (
-                  <button className="btn sm" onClick={retryGh}>
-                    Retry
-                  </button>
-                )}
-              </span>
-            )}
-            {publishInfo && !publishInfo.upToDate && (
-              <span className="dx-warn" title={publishInfo.lastError ?? ""}>
-                Public site out of date
-              </span>
-            )}
-            <button className="kbd-search dx-search" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
-              <span>Search pages</span>
-              <kbd>Ctrl K</kbd>
+        user={signOut ? { name: "Admin", role: "Signed in", onSignOut: onLogout } : null}
+        top={
+          <div className="dx-bar">
+            <button
+              className="iconbtn dx-menu"
+              onClick={() => setDrawer((d) => !d)}
+              aria-expanded={drawer}
+              title="Show the page list"
+            >
+              <Icon name="menu" />
+              <span className="sr">Pages</span>
             </button>
-            <ThemeButton theme={theme} onCycle={cycleTheme} small />
-            {signOut && (
-              <button className="btn sm" onClick={onLogout}>
-                Sign out
-              </button>
-            )}
+            <a className="brand dx-brand" href="#/">
+              <Logo />
+              Docs
+            </a>
+            <SearchPill label="Search pages" onOpen={() => setPalette(true)} />
+            <span className="grow" />
+            <div className="dx-warnings">{warnings}</div>
+            <ThemeButton theme={theme} onCycle={cycleTheme} />
           </div>
         }
-      />
-      <div className="dx-layout">
-        {/* The page list on phones: a tap beside it closes it (the ☰ button does the same for the keyboard). */}
-        {drawer && <div className="dx-scrim" role="presentation" onClick={() => setDrawer(false)} />}
-        {side}
-        <main className="dx-main" id="main" tabIndex={-1}>
-          {route.name === "home" && (
-            <Home
-              items={items}
-              onNew={() => setPending({ kind: "new", parentId: null, afterId: null, pageKind: "rich" })}
-            />
-          )}
-          {route.name === "trash" && <Trash onChanged={refresh} fail={fail} />}
-          {(route.name === "page" || route.name === "publish") && (
-            <PageView
-              key={route.id}
-              id={route.id}
-              publish={route.name === "publish"}
-              items={items ?? []}
-              config={config}
-              onChanged={refresh}
-              fail={fail}
-            />
-          )}
-          {route.name === "edit" && (
-            <ErrorBoundary key={`e${route.id}`} label="the editor" inline>
-              <Suspense fallback={<Loading>Loading the editor…</Loading>}>
-                <Editor
-                  key={route.id}
-                  id={route.id}
-                  items={items ?? []}
-                  config={config}
-                  onChanged={refresh}
-                  fail={fail}
-                />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-          {route.name === "history" && (
-            <ErrorBoundary key={`h${route.id}`} label="the history" inline>
-              <Suspense fallback={<Loading>Loading the history…</Loading>}>
-                <History key={route.id} id={route.id} items={items ?? []} onChanged={refresh} fail={fail} />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-        </main>
-      </div>
+      >
+        <div className="dx-layout">
+          {/* The page list on phones: a tap beside it closes it (the menu button does the same for the keyboard). */}
+          {drawer && <div className="dx-scrim" role="presentation" onClick={() => setDrawer(false)} />}
+          {side}
+          <div className="dx-main">
+            {route.name === "home" && (
+              <Home
+                items={items}
+                onNew={() => setPending({ kind: "new", parentId: null, afterId: null, pageKind: "rich" })}
+              />
+            )}
+            {route.name === "trash" && <Trash onChanged={refresh} fail={fail} />}
+            {(route.name === "page" || route.name === "publish") && (
+              <PageView
+                key={route.id}
+                id={route.id}
+                publish={route.name === "publish"}
+                items={items ?? []}
+                config={config}
+                onChanged={refresh}
+                fail={fail}
+              />
+            )}
+            {route.name === "edit" && (
+              <ErrorBoundary key={`e${route.id}`} label="the editor" inline>
+                <Suspense fallback={<Loading>Loading the editor…</Loading>}>
+                  <Editor
+                    key={route.id}
+                    id={route.id}
+                    items={items ?? []}
+                    config={config}
+                    onChanged={refresh}
+                    fail={fail}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+            {route.name === "history" && (
+              <ErrorBoundary key={`h${route.id}`} label="the history" inline>
+                <Suspense fallback={<Loading>Loading the history…</Loading>}>
+                  <History key={route.id} id={route.id} items={items ?? []} onChanged={refresh} fail={fail} />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+          </div>
+        </div>
+      </SideShell>
       <Palette
         items={paletteItems}
         open={palette}
@@ -553,10 +550,4 @@ function Home({ items, onNew }: { items: TreeItem[] | null; onNew: () => void })
       )}
     </div>
   );
-}
-
-/** The skip link must not change the hash: the hash is the router. */
-function skipToMain(e: React.MouseEvent) {
-  e.preventDefault();
-  document.getElementById("main")?.focus();
 }

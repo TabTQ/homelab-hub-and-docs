@@ -51,7 +51,7 @@ async function login(page) {
   await page.goto(DOCS + "/");
   await page.locator("#pw").fill(PASS);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.locator(".dx-bar .brand").waitFor();
+  await page.locator(".dx-bar").waitFor();
 }
 /** The editor API from inside the logged-in page (same session and CSRF cookie as the UI). */
 function apiIn(page, method, path, body) {
@@ -171,7 +171,7 @@ describe("docs: sign in and the tree", () => {
     await page.locator("#pw").fill(PASS);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("button", { name: "Create the first page" }).waitFor();
-    assert.equal(await page.getByRole("link", { name: "← Hub" }).getAttribute("href"), "http://127.0.0.1:3910/");
+    assert.equal(await page.getByRole("link", { name: "Hub", exact: true }).getAttribute("href"), "http://127.0.0.1:3910/");
     const cookies = (await page.context().cookies()).map((c) => c.name);
     assert.ok(cookies.includes("DOCSSESSION") && !cookies.includes("HUBSESSION"), cookies.join(","));
     await page.close();
@@ -682,9 +682,9 @@ describe("portfolio: header, link and route inside Docs", () => {
     await page.getByRole("link", { name: "Portfolio", exact: true }).first().click();
     await page.getByText("Editing view.").waitFor();
     assert.equal(await page.getByRole("link", { name: "Open public site" }).getAttribute("href"), PUB + "/");
-    assert.equal(await page.getByRole("link", { name: "← Hub" }).getAttribute("href"), "http://127.0.0.1:3910/");
+    assert.equal(await page.getByRole("link", { name: "Hub", exact: true }).getAttribute("href"), "http://127.0.0.1:3910/");
     await page.getByRole("link", { name: "Pages", exact: true }).click();
-    await page.locator(".dx-bar .brand").waitFor();
+    await page.locator(".dx-bar").waitFor();
     assert.equal(await page.evaluate(async () => (await fetch("/api/admin/portfolio/schema")).status), 200);
     await page.close();
     expectNoProblems();

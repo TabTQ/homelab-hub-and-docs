@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, ApiError, tooManyMessage } from "../api";
-import { Crest } from "./Crest";
+import { Logo } from "../app/icons";
 
 /** The sign-in form of the hub and of Docs (each with its own password and session, docs plan D-L3). */
 export function Login({
@@ -40,11 +40,9 @@ export function Login({
   return (
     <div className="wrap">
       <form className="login" onSubmit={submit}>
-        <Crest className="crest" />
+        <Logo className="logo login-logo" />
         <h1>{brand}</h1>
-        <h2 className="eyebrow" style={{ marginTop: 6 }}>
-          Sign in
-        </h2>
+        <h2 className="eyebrow">Sign in to continue</h2>
         {!passwordConfigured && (
           <p className="sub">The server has no password configured, so nobody can sign in yet.</p>
         )}
@@ -60,7 +58,7 @@ export function Login({
         <div className="err" role="alert">
           {err}
         </div>
-        <button className="btn pri" type="submit" disabled={busy || pw === ""} style={{ marginTop: 6 }}>
+        <button className="btn pri lg" type="submit" disabled={busy || pw === ""}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>

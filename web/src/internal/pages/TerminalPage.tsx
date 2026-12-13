@@ -72,7 +72,7 @@ function saveFontSize(v: number) {
   }
 }
 
-/** The terminal surface stays plain black in both themes. Only the cursor and selection follow the app theme (data-theme="light" is Parchment, otherwise Stone). */
+/** The terminal surface stays plain black in both themes. Only the cursor and selection follow the app theme (data-theme="light" is the light theme, otherwise dark). */
 function themeFromTokens() {
   const light = document.documentElement.getAttribute("data-theme") === "light";
   return {

@@ -9,7 +9,7 @@ import type { PublicPage } from "../shared/docs/types";
 import { assetHref, bundleBase, staticDataFile } from "../shared/docs/static";
 import { WebappFrame } from "../shared/docs/WebappFrame";
 import { applyTheme, loadTheme, nextTheme, themeLabel, type ThemeChoice } from "../shared/theme";
-import { Crest } from "../shared/components/Crest";
+import { Logo } from "../shared/app/icons";
 
 // The public view of one shared page (docs plan 5.5, D5): exactly this page, read-only. No tree, no search, no other pages.
 // It only ever calls /api/public/page; files come from /a/<sha> and webapps from /app/<bundle>/ on this same hostname.
@@ -118,11 +118,15 @@ function App() {
     <div className="dx-pubpage">
       <header className="vh-top dx-pubhead">
         <span className="vh-brand">
-          <Crest className="crest" />
+          <Logo />
           <span className="t">{page.title}</span>
         </span>
         <div className="vh-actions">
-          <button className="btn sm" onClick={() => setChoice(nextTheme(choice))} title="Change the colour theme">
+          <button
+            className="btn theme-btn sm"
+            onClick={() => setChoice(nextTheme(choice))}
+            title="Change the colour theme"
+          >
             Theme: {themeLabel(choice)}
           </button>
         </div>

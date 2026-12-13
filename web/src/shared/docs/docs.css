@@ -1,35 +1,22 @@
-/* Docs: page content, shared by the editor's reading view and the public page. Stone is the bare :root, Parchment is data-theme="light". */
+/* Docs: page content, shared by the editor's reading view and the public page. Dark is the bare :root, light is
+   data-theme="light". Code blocks stay dark in both themes (tokens in fjord.css). */
 :root {
-  --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
-  --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
-  --bad-soft: color-mix(in srgb, var(--bad) 14%, transparent);
   --info: var(--b-wolf);
   --info-soft: color-mix(in srgb, var(--b-wolf) 14%, transparent);
-  --code-bg: #020607;
-  --code-ink: #d6e4e0;
-  --code-line: #1c383e;
-  --code-muted: #7f9490;
-  --hl-kw: #e8873f;
-  --hl-str: #9ad17a;
-  --hl-com: #6f8582;
-  --hl-num: #6ab8e6;
-  --hl-title: #d9b46a;
-  --paper: color-mix(in srgb, var(--surface) 88%, transparent);
-}
-:root[data-theme="light"] {
-  --code-bg: #1a2422;
-  --code-line: #2f3d3a;
-  --paper: radial-gradient(90% 70% at 50% 20%, #f6f2e9, #e6dfd0);
+  --hl-kw: #f08a4b;
+  --hl-str: #a6e8b9;
+  --hl-com: #6f8a86;
+  --hl-num: #7fc4f0;
+  --hl-title: #e0c27a;
 }
 
-/* Page surface: a stone slab in Stone, a parchment sheet in Parchment. */
+/* Page surface: a white (light) or panel-coloured (dark) card. */
 .dx-paper {
   border: 1px solid var(--line);
-  padding: clamp(20px, 4vw, 54px);
-  background: var(--paper);
-}
-:root[data-theme="light"] .dx-paper {
-  border-color: #b9b09c;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  padding: clamp(20px, 4vw, 56px);
+  background: var(--panel);
 }
 
 .doc {
@@ -40,25 +27,22 @@
   font-variant-numeric: lining-nums;
 }
 .doc h1 {
-  font: 600 2.2rem/1.15 var(--f-display);
-  letter-spacing: 0.04em;
-  text-transform: none;
+  font: 600 2rem/1.2 var(--f-display);
+  letter-spacing: -0.01em;
   color: var(--ink);
   margin: 28px 0 8px;
 }
 .doc h2 {
   font: 600 1.3rem/1.25 var(--f-display);
-  color: var(--accent);
+  color: var(--ink);
   margin: 28px 0 8px;
 }
 .doc h3 {
-  font: 600 1.3rem/1.25 var(--f-display);
-  letter-spacing: 0.04em;
+  font: 600 1.1rem/1.3 var(--f-display);
   margin: 22px 0 6px;
 }
 .doc h4 {
-  font: 600 1.1rem/1.3 var(--f-display);
-  letter-spacing: 0.04em;
+  font: 600 1rem/1.3 var(--f-display);
   margin: 16px 0 4px;
 }
 .doc > :first-child {
@@ -72,11 +56,12 @@
   padding-left: 24px;
 }
 .doc blockquote {
-  border-left: 3px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 2px;
   margin: 10px 0;
-  padding: 2px 14px;
+  padding: 2px 16px;
   color: var(--muted);
-  font: italic 500 1.2rem/1.5 var(--f-display);
+  font: italic 400 1.05rem/1.6 var(--f-body);
 }
 .doc hr {
   border: 0;
@@ -88,9 +73,10 @@
 }
 .doc code {
   font-family: var(--f-mono);
-  font-size: 13px;
-  background: var(--surface2);
-  padding: 1px 5px;
+  font-size: 0.86em;
+  background: var(--panel2);
+  border-radius: 6px;
+  padding: 1px 6px;
 }
 .dx-tablewrap {
   overflow-x: auto;
@@ -139,7 +125,7 @@
 .dx-code {
   background: var(--code-bg);
   color: var(--code-ink);
-  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
   margin: 14px 0;
   overflow: hidden;
 }
@@ -155,13 +141,15 @@
 .dx-code .ch button {
   background: none;
   border: 1px solid var(--code-line);
-  color: var(--code-muted);
-  font: 500 11px var(--f-mono);
-  padding: 1px 8px;
+  border-radius: 8px;
+  color: var(--code-ink);
+  font: 500 12px var(--f-mono);
+  min-height: 30px;
+  padding: 0 10px;
 }
 .dx-code pre {
   margin: 0;
-  padding: 12px;
+  padding: 14px 16px;
   overflow-x: auto;
   font: 13px/1.5 var(--f-mono);
 }
@@ -204,10 +192,10 @@
   color: var(--hl-title);
 }
 .dx-callout {
-  border: 1px solid var(--accent);
-  border-left-width: 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--r-tile);
   background: var(--accent-soft);
-  padding: 10px 16px;
+  padding: 12px 16px;
   margin: 16px 0;
   font-size: 15px;
 }
@@ -219,17 +207,29 @@
   display: block;
   margin-top: 2px;
 }
+.dx-callout-label {
+  color: var(--accent);
+}
 .dx-callout.warning {
-  border-color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
   background: var(--warn-soft);
 }
+.dx-callout.warning .dx-callout-label {
+  color: var(--warn);
+}
 .dx-callout.tip {
-  border-color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
   background: var(--ok-soft);
 }
+.dx-callout.tip .dx-callout-label {
+  color: var(--ok);
+}
 .dx-callout.danger {
-  border-color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
   background: var(--bad-soft);
+}
+.dx-callout.danger .dx-callout-label {
+  color: var(--bad);
 }
 .dx-figure {
   margin: 12px 0;
@@ -286,7 +286,7 @@
 .dx-attach .ic {
   width: 34px;
   height: 40px;
-  border-radius: 3px;
+  border-radius: 8px;
   background: var(--bad-soft);
   color: var(--bad);
   display: grid;
@@ -327,16 +327,16 @@
   border-bottom: 1px dotted var(--muted);
 }
 .dx-pill {
-  font: 500 10.5px var(--f-mono);
-  padding: 1px 6px;
-  border-radius: 2px;
-  background: var(--surface2);
+  font: 500 12px var(--f-body);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--panel2);
   color: var(--muted);
   white-space: nowrap;
 }
 .dx-pill.pub {
-  background: var(--ok-soft);
-  color: var(--ok);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .dx-pill.draft {
   background: var(--warn-soft);
@@ -372,12 +372,10 @@
   margin-bottom: 10px;
 }
 .dx-pubbody h1.title {
-  font: 600 clamp(1.9rem, 1.4rem + 2vw, 2.7rem)/1.1 var(--f-display);
-  letter-spacing: 0.04em;
-  text-transform: none;
+  font: 600 clamp(1.8rem, 1.4rem + 1.4vw, 2.4rem)/1.15 var(--f-display);
+  letter-spacing: -0.01em;
   color: var(--ink);
   margin: 0 0 18px;
-  font-variant-numeric: lining-nums;
 }
 .dx-pubfoot {
   padding: 0 clamp(16px, 3vw, 48px) 18px;
@@ -388,6 +386,9 @@
 .dx-pubfoot .rule {
   max-width: 520px;
   margin: 0 auto 8px;
+}
+.dx-pubbody .dx-paper {
+  margin-top: 4px;
 }
 .dx-full {
   position: fixed;
