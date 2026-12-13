@@ -100,16 +100,12 @@ canvas.embers {
   padding-top: 6vh;
 }
 .who h1 {
-  font: 500 clamp(2rem, 1.2rem + 2vw, 3.1rem) / 1.02 var(--f-display);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font: 600 clamp(2rem, 1.2rem + 2vw, 3.1rem) / 1.02 var(--f-display);
   color: var(--accent);
   margin: 6px 0 0;
 }
 .who .role {
-  font: 500 1.25rem var(--f-display);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font: 600 1.25rem var(--f-display);
   margin-top: 10px;
 }
 .who p {
@@ -205,7 +201,6 @@ canvas.embers {
 .pf-res .r span {
   font-size: 12px;
   color: var(--muted);
-  letter-spacing: 0.06em;
   line-height: 1.25;
 }
 .pf-res .r small {
@@ -236,7 +231,7 @@ canvas.embers {
   position: absolute;
   inset: 8%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(64, 193, 172, 0.34), rgba(6, 127, 114, 0.12) 55%, transparent 72%);
+  background: radial-gradient(closest-side, rgba(79, 209, 184, 0.34), rgba(6, 127, 114, 0.12) 55%, transparent 72%);
   animation: aurora 9s ease-in-out infinite;
 }
 .halo svg {
@@ -279,7 +274,7 @@ canvas.embers {
   pointer-events: none;
 }
 .fig .rim {
-  background: linear-gradient(115deg, rgba(64, 193, 172, 0.75) 0%, rgba(64, 193, 172, 0.12) 34%, transparent 55%);
+  background: linear-gradient(115deg, rgba(79, 209, 184, 0.75) 0%, rgba(79, 209, 184, 0.12) 34%, transparent 55%);
   mix-blend-mode: screen;
   animation: rim 7s ease-in-out infinite;
 }
@@ -444,9 +439,7 @@ canvas.embers {
   line-height: 1;
 }
 .pf-hero .role {
-  font: 500 1.4rem var(--f-display);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font: 600 1.4rem var(--f-display);
   margin: 10px 0;
 }
 .pf-hero .sub {
@@ -517,7 +510,6 @@ canvas.embers {
 }
 .pf .subnav a {
   font: 500 12px var(--f-body);
-  letter-spacing: 0.2em;
   padding: 12px 2px;
 }
 .pf .subnav .n {
@@ -534,12 +526,10 @@ canvas.embers {
   background: none;
   color: var(--accent);
   padding: 0;
-  font: 500 1.45rem var(--f-display);
-  letter-spacing: 0.16em;
+  font: 600 1.45rem var(--f-display);
 }
 .pf .sec-h .ct {
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.12em;
+  font: 500 12px var(--f-body);
 }
 /* Embedded summary: bio in a readable measure beside a facts panel, so the row has no dead area. */
 .pf .about.solo {
@@ -569,9 +559,7 @@ canvas.embers {
   border-bottom: 0;
 }
 .about-facts dt {
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--muted);
 }
 .about-facts dd {
@@ -644,13 +632,13 @@ canvas.embers {
   font-weight: 500;
 }
 .pf .chip {
-  border-radius: 0;
+  border-radius: var(--r-sm);
 }
 .pf .sk {
-  border-radius: 0;
+  border-radius: var(--r-sm);
 }
 .pf .stat {
-  border-radius: 0;
+  border-radius: var(--r-sm);
 }
 
 /* ---- tour ---- */
@@ -951,7 +939,7 @@ canvas.embers {
   border: 1px solid var(--line);
   overflow: hidden;
   background:
-    radial-gradient(90% 80% at 50% 35%, rgba(64, 193, 172, 0.22), rgba(6, 127, 114, 0.06) 60%, transparent 85%),
+    radial-gradient(90% 80% at 50% 35%, rgba(79, 209, 184, 0.22), rgba(6, 127, 114, 0.06) 60%, transparent 85%),
     color-mix(in srgb, var(--surface) 80%, transparent);
 }
 .who-portrait::before,
@@ -1007,7 +995,7 @@ canvas.embers {
 .crest-ring .core-crest svg {
   width: 40%;
   height: auto;
-  filter: drop-shadow(0 0 18px rgba(64, 193, 172, 0.55));
+  filter: drop-shadow(0 0 18px rgba(79, 209, 184, 0.55));
   animation: crestglow 6s ease-in-out infinite;
 }
 :root[data-theme="light"] .crest-ring .core-crest svg {

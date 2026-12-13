@@ -7,12 +7,12 @@ describe("currentTheme", () => {
     vi.unstubAllGlobals();
   });
 
-  it("treats a missing attribute as Stone (dark)", () => {
+  it("treats a missing attribute as dark", () => {
     document.documentElement.removeAttribute("data-theme");
     expect(currentTheme()).toBe("dark");
   });
 
-  it("treats data-theme=light as Parchment (light)", () => {
+  it("treats data-theme=light as light", () => {
     document.documentElement.dataset.theme = "light";
     expect(currentTheme()).toBe("light");
   });

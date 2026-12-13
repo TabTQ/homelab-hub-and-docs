@@ -154,15 +154,12 @@
 .skills .sky .gname {
   font-family: var(--f-display);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   fill: var(--ink);
 }
 .skills .sky .cname {
   font-family: var(--f-display);
   font-style: italic;
   font-weight: 500;
-  letter-spacing: 0.06em;
   fill: var(--muted);
 }
 .skills .sky .node {
@@ -221,14 +218,11 @@
   font-variant-numeric: lining-nums;
 }
 .skills .badge .eyebrow {
-  font: 500 0.8rem var(--f-display);
-  letter-spacing: 0.18em;
+  font: 600 0.8rem var(--f-display);
 }
 .skills .badge strong {
   display: block;
-  font: 500 1.05rem var(--f-display);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font: 600 1.05rem var(--f-display);
   color: var(--accent);
 }
 .skills .detail {
@@ -246,9 +240,7 @@
   max-height: max(160px, calc(100vh - 480px));
 }
 .skills .perk-title {
-  font: 600 11px var(--f-body);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 600 12px var(--f-body);
   color: var(--muted);
   margin-bottom: 4px;
 }
@@ -341,8 +333,6 @@
 }
 .skills .sk-panel > header h3 {
   font-size: 1.05rem;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
   font-weight: 500;
 }
 .skills .sk-panel .count {

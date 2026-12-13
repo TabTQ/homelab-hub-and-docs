@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 /**
- * The theme actually shown, for webapp frames and diagrams. Stone (dark) is the page with no data-theme attribute,
- * Parchment (light) is data-theme="light". The shared theme code already resolves "system" into one of those two,
+ * The theme actually shown, for webapp frames and diagrams. Dark is the page with no data-theme attribute,
+ * light is data-theme="light". The shared theme code already resolves "system" into one of those two,
  * so this never needs matchMedia.
  */
 export function currentTheme(): "light" | "dark" {

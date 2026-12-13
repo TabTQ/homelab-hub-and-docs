@@ -10,12 +10,10 @@
 }
 .sc-h {
   font: 600 1.7rem var(--f-display);
-  letter-spacing: 0.06em;
   margin: 2px 0 0;
 }
 .sc-h2 {
   font: 600 1.35rem var(--f-display);
-  letter-spacing: 0.05em;
   margin: 0;
 }
 .sc-meta {
@@ -120,7 +118,7 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   border: 1px solid color-mix(in srgb, var(--tier) 55%, var(--line));
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   min-width: 0;
@@ -292,8 +290,6 @@
   color: var(--muted);
   font-weight: 500;
   font-size: 12px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 .sc-after {
   color: var(--accent);
@@ -411,7 +407,7 @@
   transform: none;
   z-index: auto;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-sm);
   box-shadow: none;
   transition: none;
   background: linear-gradient(

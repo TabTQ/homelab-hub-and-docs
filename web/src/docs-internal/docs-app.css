@@ -33,9 +33,7 @@
   font-size: 13px;
 }
 .dx-warn {
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--warn);
 }
 .dx-layout {
@@ -99,9 +97,7 @@
   margin-bottom: 10px;
 }
 .dx-panel > header h3 {
-  font: 500 1.1rem var(--f-display);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 600 1.1rem var(--f-display);
   margin: 0;
 }
 .dx-panel .state {
@@ -185,9 +181,7 @@
 }
 .dx-node .kind {
   font: 500 9.5px var(--f-body);
-  letter-spacing: 0.14em;
   color: var(--accent);
-  text-transform: uppercase;
 }
 .dx-node.on .kind {
   color: var(--accent);
@@ -265,9 +259,7 @@
   gap: 4px;
 }
 .dx-trashlink {
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--muted);
   text-decoration: none;
 }
@@ -277,7 +269,7 @@
 .dx-ctx {
   position: fixed;
   width: 220px;
-  background: linear-gradient(180deg, var(--surface2), var(--surface));
+  background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
   padding: 4px;
@@ -313,9 +305,7 @@
   margin-top: 40px;
 }
 .dx-home h1 {
-  font: 500 clamp(2rem, 1.2rem + 2.6vw, 3.2rem)/1 var(--f-display);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 600 clamp(2rem, 1.2rem + 2.6vw, 3.2rem)/1 var(--f-display);
   color: var(--accent);
   margin: 0 0 8px;
 }
@@ -338,7 +328,7 @@
   margin: 6px 0 4px;
 }
 .dx-pagehead h1 {
-  font: 500 clamp(1.7rem, 1.2rem + 1.6vw, 2.4rem)/1.15 var(--f-display);
+  font: 600 clamp(1.7rem, 1.2rem + 1.6vw, 2.4rem)/1.15 var(--f-display);
   letter-spacing: 0.04em;
   text-transform: none;
   color: var(--ink);
@@ -397,9 +387,7 @@
 }
 .caption,
 .dx-caption {
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--muted);
   margin: 12px 0 6px;
 }
@@ -422,8 +410,6 @@
   background: var(--surface);
   padding: 5px 11px;
   font: 500 12px var(--f-body);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 .dx-seg button[aria-pressed="true"],
 .dx-seg button[aria-checked="true"] {
@@ -669,7 +655,7 @@
   color: var(--accent);
 }
 .dx-titlein {
-  font: 500 clamp(1.7rem, 1.2rem + 1.6vw, 2.4rem)/1.15 var(--f-display);
+  font: 600 clamp(1.7rem, 1.2rem + 1.6vw, 2.4rem)/1.15 var(--f-display);
   letter-spacing: 0.04em;
   border: 0;
   background: transparent;
@@ -849,7 +835,7 @@
   width: 300px;
   max-height: 330px;
   overflow-y: auto;
-  background: linear-gradient(180deg, var(--surface2), var(--surface));
+  background: var(--panel);
   border: 1px solid var(--line);
   box-shadow:
     0 14px 40px rgba(0, 0, 0, 0.45),
@@ -858,11 +844,9 @@
   z-index: 60;
 }
 .dx-slash .q {
-  font: 500 11px var(--f-body);
+  font: 500 12px var(--f-body);
   color: var(--muted);
   padding: 4px 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
 }
 .dx-slash .it {
   display: flex;
@@ -944,9 +928,7 @@
 }
 .dx-card h4 {
   margin: 0 0 8px;
-  font: 500 1.1rem var(--f-display);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 600 1.1rem var(--f-display);
 }
 .dx-card .field > label {
   font-size: 14px;
@@ -1015,10 +997,8 @@
   text-align: left;
 }
 .dx-bundles th {
-  font: 500 11px var(--f-body);
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--muted);
-  letter-spacing: 0.14em;
 }
 .dx-files {
   margin-top: 10px;
@@ -1190,7 +1170,7 @@
   outline: none;
 }
 .dx-pill {
-  border-radius: 0;
+  border-radius: var(--r-sm);
 }
 .dx-bar .vh-tabs a[aria-current="page"]::after {
   bottom: -13px;
@@ -1272,9 +1252,7 @@
 }
 .dx-tstate {
   margin-left: auto;
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--muted);
 }
 .dx-switch:focus-visible,
@@ -1294,9 +1272,7 @@
   padding: 8px 10px 8px 0;
 }
 .dx-badge {
-  font: 500 10px var(--f-body);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   border: 1px solid var(--line);
   padding: 1px 5px;
   color: var(--muted);
@@ -1314,9 +1290,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 500 11px var(--f-body);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font: 500 12px var(--f-body);
   color: var(--muted);
 }
 .dx-ghstate.up {
