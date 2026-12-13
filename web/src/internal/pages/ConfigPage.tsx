@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { yaml } from "@codemirror/lang-yaml";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
-import { api, ApiError, primeCsrf } from "../../shared/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "../../shared/api";
+import { qk } from "../../shared/query";
+import { useUnsavedGuard } from "../../shared/app/unsaved";
+import { useConfigValidation } from "../configValidation";
 import type { ConfigIssue, ConfigState, ConfigVersion } from "../../shared/types";
 import { useToast } from "../../shared/components/Toast";
 import { Modal } from "../components/Modal";
@@ -65,48 +69,69 @@ type Dialog =
   | { kind: "rmaction" }
   | { kind: "restore"; v: ConfigVersion };
 
-export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized: () => void; onSaved: () => void }) {
+export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized?: () => void; onSaved: () => void }) {
   const toast = useToast();
+  const qc = useQueryClient();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const editable = useRef(new Compartment());
   const [server, setServer] = useState<ConfigState | null>(null);
   const serverRef = useRef<ConfigState | null>(null);
   const [text, setText] = useState("");
   const [issues, setIssues] = useState<ConfigIssue[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [versions, setVersions] = useState<ConfigVersion[]>([]);
+  const [readOnly, setReadOnly] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const dirty = server != null && text !== server.text;
+  useUnsavedGuard(dirty && !readOnly, "dashboard.yaml has unsaved changes. Leave without saving?");
+
+  const versionsQ = useQuery({
+    queryKey: qk.configVersions,
+    queryFn: ({ signal }) => api<ConfigVersion[]>("/api/admin/config/versions", { signal }),
+  });
+  const versions = versionsQ.data ?? [];
 
   const fail = useCallback(
-    (e: ApiError) => {
-      if (e.status === 401) onUnauthorized();
-      else setError(e.message);
+    (e: unknown) => {
+      if (e instanceof ApiError && e.status === 401) onUnauthorized?.();
+      else if (e instanceof ApiError && e.code === "read_only") {
+        setReadOnly(true);
+        setError(e.message || "This hub runs without sign-in, so the configuration is read-only.");
+      } else setError((e as Error).message);
     },
     [onUnauthorized],
   );
 
-  const loadVersions = useCallback(() => {
-    api<ConfigVersion[]>("/api/admin/config/versions").then(setVersions).catch(fail);
-  }, [fail]);
+  const adopt = useCallback((s: ConfigState) => {
+    setServer(s);
+    serverRef.current = s;
+    setIssues(s.issues);
+    if (s.readOnly !== undefined) setReadOnly(!!s.readOnly);
+  }, []);
 
   const load = useCallback(() => {
     api<ConfigState>("/api/admin/config")
       .then((s) => {
-        setServer(s);
-        serverRef.current = s;
+        adopt(s);
         setText(s.text);
-        setIssues(s.issues);
         setError(null);
         const v = view.current;
         if (v) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s.text } });
       })
       .catch(fail);
-    loadVersions();
-  }, [fail, loadVersions]);
+  }, [adopt, fail]);
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  });
+  const savedVersion = useCallback(() => {
+    qc.invalidateQueries({ queryKey: qk.configVersions });
+    qc.invalidateQueries({ queryKey: qk.dashboard });
+    onSaved();
+  }, [qc, onSaved]);
 
-  // ---- editor ----
+  // ---- editor (created once; the file is loaded into it) ----
   useEffect(() => {
     if (!host.current) return;
     const v = new EditorView({
@@ -125,6 +150,7 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
           syntaxHighlighting(highlight),
           theme,
           EditorView.lineWrapping,
+          editable.current.of([]),
           keymap.of([
             ...defaultKeymap,
             ...historyKeymap,
@@ -145,24 +171,24 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
       }),
     });
     view.current = v;
-    load();
+    loadRef.current();
     return () => {
       v.destroy();
       view.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- live validation (server is the source of truth, including line numbers) ----
+  // Read-only hub: the editor shows the file but takes no typing.
   useEffect(() => {
-    if (!server) return;
-    const h = window.setTimeout(() => {
-      api<{ ok: boolean; issues: ConfigIssue[] }>("/api/admin/config/validate", { method: "POST", body: { text } })
-        .then((r) => setIssues(r.issues))
-        .catch(() => {});
-    }, 600);
-    return () => window.clearTimeout(h);
-  }, [text, server]);
+    view.current?.dispatch({
+      effects: editable.current.reconfigure(
+        readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [],
+      ),
+    });
+  }, [readOnly]);
+
+  // ---- live validation (server is the source of truth, including line numbers) ----
+  const validation = useConfigValidation(text, server != null && !readOnly, setIssues);
 
   useEffect(() => {
     const v = view.current;
@@ -207,42 +233,27 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
   async function save(sha: string) {
     setBusy(true);
     try {
-      await primeCsrf();
-      const body = { text: view.current?.state.doc.toString() ?? "" };
-      const r = await fetch("/api/admin/config", {
+      const s = await api<ConfigState>("/api/admin/config", {
         method: "PUT",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json", "If-Match": `"${sha}"`, "X-XSRF-TOKEN": xsrf() },
-        body: JSON.stringify(body),
+        headers: { "If-Match": `"${sha}"` },
+        body: { text: view.current?.state.doc.toString() ?? "" },
       });
-      const json = await r.json().catch(() => ({}));
-      if (r.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (r.status === 409) {
-        setDialog({ kind: "conflict", theirs: json as ConfigState });
-        return;
-      }
-      if (r.status === 422) {
-        setIssues(json.issues ?? []);
-        setDialog(null);
-        setError("The file has errors, so it was not saved. The lines are marked in the editor.");
-        return;
-      }
-      if (!r.ok) {
-        setError(json.message ?? `Save failed (HTTP ${r.status})`);
-        return;
-      }
-      const s = json as ConfigState;
-      setServer(s);
-      serverRef.current = s;
-      setIssues(s.issues);
+      adopt(s);
       setDialog(null);
       setError(null);
-      toast("Saved. The dashboard is using it now.");
-      loadVersions();
-      onSaved();
+      toast.success("Saved. The dashboard is using it now.");
+      savedVersion();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setDialog({ kind: "conflict", theirs: e.body as ConfigState });
+      } else if (e instanceof ApiError && e.status === 422) {
+        setIssues(e.body?.issues ?? []);
+        setDialog(null);
+        setError("The file has errors, so it was not saved. The lines are marked in the editor.");
+      } else {
+        setDialog(null);
+        fail(e);
+      }
     } finally {
       setBusy(false);
     }
@@ -251,32 +262,24 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
   async function restore(v: ConfigVersion) {
     setBusy(true);
     try {
-      await primeCsrf();
-      const r = await fetch(`/api/admin/config/versions/${v.id}/restore`, {
+      const s = await api<ConfigState>(`/api/admin/config/versions/${v.id}/restore`, {
         method: "POST",
-        credentials: "same-origin",
-        headers: { "If-Match": `"${serverRef.current?.sha256}"`, "X-XSRF-TOKEN": xsrf() },
+        headers: { "If-Match": `"${serverRef.current?.sha256}"` },
       });
-      if (r.status === 409) {
-        setDialog({ kind: "conflict", theirs: await r.json() });
-        return;
-      }
-      if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        setError(j.issues?.[0]?.message ?? j.message ?? `Restore failed (HTTP ${r.status})`);
-        setDialog(null);
-        return;
-      }
-      const s = (await r.json()) as ConfigState;
-      setServer(s);
-      serverRef.current = s;
+      adopt(s);
       setEditorText(s.text);
-      setIssues(s.issues);
       setDialog(null);
       setError(null);
-      toast("Restored.");
-      loadVersions();
-      onSaved();
+      toast.success("Restored.");
+      savedVersion();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setDialog({ kind: "conflict", theirs: e.body as ConfigState });
+        return;
+      }
+      setDialog(null);
+      if (e instanceof ApiError && e.body?.issues?.[0]?.message) setError(e.body.issues[0].message);
+      else fail(e);
     } finally {
       setBusy(false);
     }
@@ -337,9 +340,20 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
           Fix the marked lines below and save.
         </div>
       )}
+      {readOnly && (
+        <div className="banner warn" role="status">
+          <b>Read-only.</b> This hub runs without sign-in, so the configuration can be viewed but not saved or restored.
+          Turn on sign-in to edit it here, or edit <span className="mono">dashboard.yaml</span> on the server.
+        </div>
+      )}
       {error && (
         <div className="banner bad" role="alert">
           {error}
+        </div>
+      )}
+      {validation.error && !error && (
+        <div className="banner warn" role="status">
+          {validation.error}
         </div>
       )}
       <div className="cfg">
@@ -347,19 +361,23 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px", alignItems: "center" }}>
             <button
               className="btn pri"
-              disabled={!dirty || busy || errors.length > 0}
+              disabled={readOnly || !dirty || busy || errors.length > 0}
               onClick={askSave}
               title={errors.length ? "Fix the errors first" : "Ctrl+S"}
             >
               Save…
             </button>
-            <button className="btn" disabled={!dirty || busy} onClick={() => server && setEditorText(server.text)}>
+            <button
+              className="btn"
+              disabled={readOnly || !dirty || busy}
+              onClick={() => server && setEditorText(server.text)}
+            >
               Discard changes
             </button>
             <span className="grow" />
             <button
               className="btn"
-              disabled={fmt.state !== "can"}
+              disabled={readOnly || fmt.state !== "can"}
               onClick={runFormat}
               title={
                 fmt.state === "error"
@@ -369,23 +387,31 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
             >
               Format
             </button>
-            <button className="btn" onClick={() => setDialog({ kind: "machine" })}>
+            <button className="btn" disabled={readOnly} onClick={() => setDialog({ kind: "machine" })}>
               Add machine
             </button>
-            <button className="btn" onClick={() => setDialog({ kind: "service" })}>
+            <button className="btn" disabled={readOnly} onClick={() => setDialog({ kind: "service" })}>
               Add service
             </button>
-            <button className="btn" onClick={() => setDialog({ kind: "action" })}>
+            <button className="btn" disabled={readOnly} onClick={() => setDialog({ kind: "action" })}>
               Add action
             </button>
-            <button className="btn" disabled={services.length === 0} onClick={() => setDialog({ kind: "rmservice" })}>
+            <button
+              className="btn"
+              disabled={readOnly || services.length === 0}
+              onClick={() => setDialog({ kind: "rmservice" })}
+            >
               Remove service
             </button>
-            <button className="btn" disabled={actionRefs.length === 0} onClick={() => setDialog({ kind: "rmaction" })}>
+            <button
+              className="btn"
+              disabled={readOnly || actionRefs.length === 0}
+              onClick={() => setDialog({ kind: "rmaction" })}
+            >
               Remove action
             </button>
             <span className="state" aria-live="polite">
-              {dirty ? "unsaved changes" : "saved"}
+              {readOnly ? "read-only" : dirty ? "unsaved changes" : "saved"}
             </span>
           </div>
           {fmt.state === "error" && (
@@ -442,6 +468,14 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
           <p className="sub" style={{ margin: "0 0 8px" }}>
             The last 50 saved versions. Restoring one is itself a saved change.
           </p>
+          {versionsQ.error && (
+            <p className="help" role="alert">
+              The history could not be loaded: {(versionsQ.error as Error).message}{" "}
+              <button className="linkbtn" onClick={() => versionsQ.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
           <ul className="vlist">
             {versions.map((v, idx) => (
               <li key={v.id}>
@@ -456,7 +490,7 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
                 {idx === 0 ? (
                   <span className="state">current</span>
                 ) : (
-                  <button className="btn sm" onClick={() => setDialog({ kind: "restore", v })}>
+                  <button className="btn sm" disabled={readOnly} onClick={() => setDialog({ kind: "restore", v })}>
                     Restore
                   </button>
                 )}
@@ -623,11 +657,6 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
   );
 }
 
-function xsrf(): string {
-  const m = document.cookie.split("; ").find((c) => c.startsWith("XSRF-TOKEN="));
-  return m ? decodeURIComponent(m.slice(11)) : "";
-}
-
 export function DiffView({ lines }: { lines: DiffLine[] }) {
   const changed = lines.map((l, i) => (l.type !== "same" ? i : -1)).filter((i) => i >= 0);
   const show = new Set<number>();
@@ -733,7 +762,9 @@ function ServiceForm({
         <input id="sv-g" type="text" list="sv-groups" value={group} onChange={(e) => setGroup(e.target.value)} />
         <datalist id="sv-groups">
           {groups.map((g) => (
-            <option key={g} value={g} />
+            <option key={g} value={g}>
+              {g}
+            </option>
           ))}
         </datalist>
         <div className="help">Pick an existing group, or type a new name to create one.</div>
@@ -1095,7 +1126,9 @@ function ActionForm({
         <input id="ac-g" type="text" list="ac-groups" value={group} onChange={(e) => setGroup(e.target.value)} />
         <datalist id="ac-groups">
           {groups.map((g) => (
-            <option key={g} value={g} />
+            <option key={g} value={g}>
+              {g}
+            </option>
           ))}
         </datalist>
       </div>

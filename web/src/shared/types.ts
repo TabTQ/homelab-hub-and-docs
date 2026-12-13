@@ -273,6 +273,8 @@ export interface ConfigState {
   health: string;
   issues: ConfigIssue[];
   loadedAt: string;
+  /** true when the hub runs without sign-in (auth mode none): the file can be read but not saved or restored. */
+  readOnly?: boolean;
 }
 export interface ConfigVersion {
   id: number;
