@@ -19,6 +19,7 @@ FROM maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eb
 WORKDIR /src
 COPY pom.xml ./
 COPY hub-snapshot/ hub-snapshot/
+COPY web-common/ web-common/
 COPY hub-auth/ hub-auth/
 COPY hub-internal/pom.xml hub-internal/pom.xml
 COPY hub-public/ hub-public/
