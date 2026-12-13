@@ -2253,8 +2253,7 @@ td.after.accent {
   margin: 0 0 16px;
 }
 .bud-sum .num {
-  font-size: 2rem;
-  line-height: 1.1;
+  font: 600 1.75rem/1.1 var(--f-display);
   font-variant-numeric: lining-nums tabular-nums;
 }
 .bud-sum .num small {
@@ -2262,22 +2261,32 @@ td.after.accent {
   color: var(--muted);
   margin-left: 4px;
 }
-.bud-sum .seg {
-  margin-top: 8px;
+.bud-sum .meter {
+  margin-top: 10px;
+}
+.bud-sum .eyebrow {
+  margin-bottom: 4px;
+}
+.bud-owed {
+  border-color: var(--accent);
+}
+.bud-owed .num {
+  color: var(--accent);
 }
 .bud-short {
   display: none;
 }
 .bud-arrow {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   font-size: 18px;
 }
 .bud-pick {
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-btn);
+  background: var(--panel);
 }
 .bud-actions {
   display: flex;
@@ -2305,7 +2314,7 @@ td.after.accent {
   margin-bottom: 10px;
 }
 .bud-card > header h3 {
-  font: 600 1.15rem var(--f-display);
+  font: 600 16px var(--f-display);
 }
 .bud-hint {
   font-size: 12.5px;
@@ -2315,9 +2324,8 @@ td.after.accent {
   font-family: var(--f-mono);
 }
 .bud-num {
-  font-family: var(--f-display);
-  font-weight: 600;
-  font-size: 1.05em;
+  font-family: var(--f-mono);
+  font-weight: 500;
   font-variant-numeric: lining-nums tabular-nums;
   white-space: nowrap;
   text-align: right;
@@ -2343,15 +2351,15 @@ td.after.accent {
 }
 .bud-pill {
   font: 500 12px var(--f-body);
-  padding: 1px 6px;
-  border-radius: var(--r-sm);
+  padding: 2px 8px;
+  border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
   margin-left: 6px;
   white-space: nowrap;
 }
 .bud-pill.grey {
-  background: var(--surface2);
+  background: var(--panel2);
   color: var(--muted);
 }
 .bud-xfer {
@@ -2383,21 +2391,23 @@ td.after.accent {
 }
 .bud-table th {
   border-bottom: 1px solid var(--line);
-  padding: 6px;
+  padding: 8px 6px;
   font: 500 12px var(--f-body);
   color: var(--muted);
+  text-align: left;
 }
 .bud-table th.bud-num {
   text-align: right;
 }
 .bud-table td {
-  padding: 8px 6px;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
 }
 .bud-table tbody tr:last-child td {
   border-bottom: 0;
 }
 .bud-table tfoot td {
-  border-top: 2px solid var(--ink);
+  border-top: 1px solid var(--field-border);
   border-bottom: 0;
   font-weight: 600;
 }
@@ -2468,10 +2478,16 @@ td.after.accent {
   grid-template-columns: 1fr auto;
   gap: 2px 10px;
   width: 100%;
+  min-height: 52px;
   text-align: left;
   background: none;
   border: 0;
-  padding: 10px 0;
+  border-radius: var(--r-sm);
+  padding: 10px 6px;
+  color: var(--ink);
+}
+.bud-entries button:hover {
+  background: var(--panel2);
 }
 .bud-entries .bud-t {
   font-weight: 500;
@@ -2490,10 +2506,11 @@ td.after.accent {
 .bud-sheet .field select,
 .bud-inline input {
   width: 100%;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-btn);
+  background: var(--panel);
   font: 400 15px var(--f-body);
 }
 .bud-sheet .field input[aria-invalid="true"],
@@ -2521,14 +2538,19 @@ td.after.accent {
 .bud-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .bud-chip {
   border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: var(--r-sm);
-  padding: 5px 12px;
-  font-size: 14px;
+  background: var(--panel2);
+  color: var(--ink);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 0 14px;
+  font: 500 13px var(--f-body);
+}
+.bud-chip:hover {
+  border-color: var(--accent);
 }
 .bud-chip[aria-pressed="true"] {
   background: var(--accent);
@@ -2537,6 +2559,8 @@ td.after.accent {
 }
 .bud-chip.add {
   border-style: dashed;
+  border-color: var(--field-border);
+  background: transparent;
   color: var(--accent);
 }
 .bud-inline {
@@ -2567,9 +2591,9 @@ td.after.accent {
 .bud-preview {
   font-size: 13px;
   color: var(--muted);
-  background: var(--surface2);
-  border-radius: var(--radius);
-  padding: 8px 10px;
+  background: var(--panel2);
+  border-radius: var(--r-btn);
+  padding: 10px 12px;
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
@@ -2584,6 +2608,7 @@ td.after.accent {
 .bud-seg {
   display: flex;
   flex-wrap: wrap;
+  width: 100%;
 }
 .bud-seg button {
   flex: 1;
@@ -2624,7 +2649,7 @@ td.after.accent {
     width: 100%;
   }
   .bud-actions .btn {
-    padding: 7px 11px;
+    padding: 0 12px;
   }
   .bud-actions .btn.pri {
     order: -1;
@@ -2637,12 +2662,12 @@ td.after.accent {
   }
   .bud-sheet .dialog {
     width: 100%;
-    border-radius: var(--r-sm);
+    border-radius: 26px 26px 0 0;
     border-bottom: 0;
     max-height: 94dvh;
   }
   .bud-sheet .modal {
-    padding: 14px 16px 0;
+    padding: 22px 18px 0;
   }
   .bud-sheet .mrow {
     padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));

@@ -337,7 +337,6 @@ function Summary({ view, shown }: { view: MonthView; shown?: Expense[] }) {
     s.expenseTotalPaise > 0
       ? Math.min(100, Math.round((Math.max(0, s.totals.settledPaise) / s.expenseTotalPaise) * 100))
       : 0;
-  const filled = Math.round(settledPct / 10);
   return (
     <div className="bud-sum" aria-label="Month summary">
       <div className="panel hp">
@@ -348,11 +347,9 @@ function Summary({ view, shown }: { view: MonthView; shown?: Expense[] }) {
         <div className="eyebrow">Expenses{shown && " · filtered"}</div>
         <div className="num">{shown ? shown.length : s.expenseCount}</div>
       </div>
-      <div className="panel hp" style={owed > 0 ? { borderColor: "var(--accent)" } : undefined}>
+      <div className={"panel hp" + (owed > 0 ? " bud-owed" : "")}>
         <div className="eyebrow">Still to pay{shown && " · whole ledger"}</div>
-        <div className="num" style={owed > 0 ? { color: "var(--accent)" } : undefined}>
-          {num(owed)}
-        </div>
+        <div className="num">{num(owed)}</div>
       </div>
       <div className="panel hp">
         <div className="eyebrow">Settled{shown && " · whole ledger"}</div>
@@ -360,10 +357,8 @@ function Summary({ view, shown }: { view: MonthView; shown?: Expense[] }) {
           {settledPct}
           <small>%</small>
         </div>
-        <div className="seg accent" aria-hidden="true">
-          {Array.from({ length: 10 }, (_, i) => (
-            <i key={i} className={i < filled ? "f" : ""} />
-          ))}
+        <div className="meter" aria-hidden="true">
+          <i style={{ width: `${settledPct}%` }} />
         </div>
       </div>
     </div>

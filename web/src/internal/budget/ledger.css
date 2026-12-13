@@ -5,9 +5,11 @@
   gap: 8px;
   flex-wrap: wrap;
   border: 1px solid var(--line);
-  background: var(--surface);
-  padding: 8px 12px;
-  margin: 0 0 12px;
+  border-radius: var(--r-tile);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  padding: 10px 14px;
+  margin: 0 0 14px;
 }
 .bud-fchips {
   display: contents;
@@ -26,8 +28,6 @@
   margin-left: auto;
 }
 .bud-fbar .bud-chip {
-  padding: 4px 11px;
-  font-size: 13.5px;
   cursor: pointer;
 }
 .bud-fbar .bud-chip:focus-visible,
@@ -47,8 +47,9 @@
 }
 .bud-accts > li {
   border: 1px solid var(--line);
-  padding: 10px 12px;
-  margin-bottom: 6px;
+  border-radius: var(--r-tile);
+  padding: 12px 14px;
+  margin-bottom: 8px;
 }
 .bud-accts > li:last-child {
   border-bottom: 1px solid var(--line);
@@ -57,7 +58,7 @@
   border-color: var(--warn);
 }
 .bud-accts .bud-person > .bud-grow b {
-  font: 600 1.1rem var(--f-display);
+  font: 600 15px var(--f-display);
 }
 .bud-meta {
   display: block;
@@ -79,6 +80,7 @@
 }
 .bud-secret {
   border: 1px solid var(--accent);
+  border-radius: var(--r-tile);
   background: var(--accent-soft);
   padding: 12px 14px;
   margin-top: 12px;

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, tooManyMessage, UNAUTHORIZED_EVENT } from "../../shared/api";
 import { useTheme } from "../../shared/app/useTheme";
-import { Crest } from "../../shared/components/Crest";
+import { Logo } from "../../shared/app/icons";
 import { useToast } from "../../shared/components/Toast";
 import { themeLabel } from "../../shared/theme";
 import { Sheet } from "../budget/ui";
@@ -72,7 +72,7 @@ function MemberLogin({ onDone }: { onDone: () => void }) {
   return (
     <div className="wrap mem-login">
       <form className="login" onSubmit={forgot ? ask : signIn}>
-        <Crest className="crest" />
+        <Logo className="logo login-logo" />
         <div className="eyebrow">Ledger</div>
         <h1>{forgot ? "Forgot password" : "Sign in"}</h1>
         <label htmlFor="mem-name">Name</label>
@@ -206,7 +206,7 @@ function ForcedChange({ name, onDone, onSignOut }: { name: string | null; onDone
   return (
     <div className="wrap mem-login">
       <form className="login" onSubmit={f.submit}>
-        <Crest className="crest" />
+        <Logo className="logo login-logo" />
         <div className="eyebrow">Ledger</div>
         <h1>Choose a new password</h1>
         <p className="mem-note">
@@ -302,7 +302,7 @@ export function MemberApp({ ctx, reload }: { ctx: MemberContext; reload: () => v
       <div className="wrap">
         <header className="top mem-top">
           <div className="brand">
-            <Crest className="crest" />
+            <Logo />
             Ledger
           </div>
           <span className="grow" />
