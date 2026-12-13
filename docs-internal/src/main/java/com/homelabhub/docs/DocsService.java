@@ -813,7 +813,10 @@ public class DocsService {
     }
 
     static String cleanName(String name) {
-        String n = name == null ? "" : name.replaceAll(".*[/\\\\]", "").replaceAll("[\\p{Cntrl}\"]", "").strip();
+        String n = name == null ? "" : name;
+        // Keep only the last path segment; lastIndexOf stays linear where a ".*[/\\]" pattern would not.
+        n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
+        n = n.replaceAll("[\\p{Cntrl}\"]", "").strip();
         if (n.isEmpty()) {
             n = "file";
         }
