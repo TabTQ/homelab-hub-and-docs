@@ -2,7 +2,7 @@
 // Nothing here touches the Pi or the real Proxmox: a mock Proxmox answers and Wake-on-LAN goes to a local UDP port.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 import { chromium } from "playwright-core";
 
 const INT = "http://127.0.0.1:3910",
@@ -25,9 +25,29 @@ after(async () => {
   await browser?.close();
 });
 
+// Pages a test leaves open are the ones it failed on (passing tests close theirs): each gets a screenshot, then closes.
+const openPages = new Set();
+let shotNo = 0;
+afterEach(async () => {
+  for (const p of openPages) {
+    if (!p.isClosed()) {
+      await p
+        .screenshot({ path: `${SHOTS}failed-${String(++shotNo).padStart(3, "0")}.png`, fullPage: true })
+        .catch(() => {});
+      await p
+        .context()
+        .close()
+        .catch(() => {});
+    }
+  }
+  openPages.clear();
+});
+
 async function newPage(width = 1280, height = 900) {
   const ctx = await browser.newContext({ viewport: { width, height } });
   const page = await ctx.newPage();
+  openPages.add(page);
+  page.on("close", () => openPages.delete(page));
   page.setDefaultTimeout(15000);
   page.on("console", (m) => {
     if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) problems.push(`console: ${m.text()}`);

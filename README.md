@@ -617,7 +617,7 @@ homelab-hub/
 
 ## Build and test
 
-Prerequisites: JDK 17, Maven, Node 22+, Python 3, Chromium (for the browser tests).
+Prerequisites: JDK 21, Maven, Node 22+, Python 3, Chromium (for the browser tests).
 
 ```bash
 scripts/build-all.sh     # web unit tests + build, copies both SPAs into the jars, then `mvn verify` (all Java tests)

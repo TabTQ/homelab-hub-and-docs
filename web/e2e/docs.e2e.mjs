@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { request } from "node:http";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { chromium } from "playwright-core";
 
@@ -30,9 +30,29 @@ after(async () => {
   await browser?.close();
 });
 
+// Pages a test leaves open are the ones it failed on (passing tests close theirs): each gets a screenshot, then closes.
+const openPages = new Set();
+let shotNo = 0;
+afterEach(async () => {
+  for (const p of openPages) {
+    if (!p.isClosed()) {
+      await p
+        .screenshot({ path: `${SHOTS}docs-failed-${String(++shotNo).padStart(3, "0")}.png`, fullPage: true })
+        .catch(() => {});
+      await p
+        .context()
+        .close()
+        .catch(() => {});
+    }
+  }
+  openPages.clear();
+});
+
 async function newPage(width = 1280, height = 900) {
   const ctx = await browser.newContext({ viewport: { width, height } });
   const page = await ctx.newPage();
+  openPages.add(page);
+  page.on("close", () => openPages.delete(page));
   page.setDefaultTimeout(20000);
   page.on("console", (m) => {
     if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) problems.push(`console: ${m.text()}`);
