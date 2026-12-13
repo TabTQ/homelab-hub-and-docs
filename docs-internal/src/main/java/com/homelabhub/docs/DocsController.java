@@ -250,7 +250,14 @@ class DocsController {
         if (file.getSize() > max) {
             throw new BlobStore.TooLargeException("The upload is larger than " + props.maxBundleMb() + " MB.");
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(docs.uploadBundle(id, file.getBytes(), file.getOriginalFilename(), version));
+        // The multipart part is already on disk; move it to our own temp file and read it from there, never into memory.
+        java.nio.file.Path tmp = java.nio.file.Files.createTempFile("docs-bundle-", ".upload");
+        try {
+            file.transferTo(tmp);
+            return ResponseEntity.status(HttpStatus.CREATED).body(docs.uploadBundle(id, tmp, file.getOriginalFilename(), version));
+        } finally {
+            java.nio.file.Files.deleteIfExists(tmp);
+        }
     }
 
     @GetMapping("/pages/{id}/bundles")

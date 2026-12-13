@@ -818,9 +818,40 @@ public class DocsService {
 
     // ---------------------------------------------------------------- bundles
 
+    /** One app upload at a time: each one unpacks up to 60 MB, and a second one waits for nobody. */
+    final java.util.concurrent.Semaphore bundleUploads = new java.util.concurrent.Semaphore(1);
+
+    /** Kept for callers that already hold the bytes (tests); the upload endpoint streams through a temp file. */
     public Map<String, Object> uploadBundle(long id, byte[] data, String fileName, Long expectedVersion) throws IOException {
+        java.nio.file.Path tmp = java.nio.file.Files.createTempFile("docs-bundle-", ".upload");
+        try {
+            java.nio.file.Files.write(tmp, data);
+            return uploadBundle(id, tmp, fileName, expectedVersion);
+        } finally {
+            java.nio.file.Files.deleteIfExists(tmp);
+        }
+    }
+
+    /**
+     * Stores an uploaded app from a file: a ZIP is checked in full first and then unpacked entry by entry straight into
+     * the blob store, so the upload is never held in memory. Only one upload runs at a time; a second one gets 429.
+     */
+    public Map<String, Object> uploadBundle(long id, java.nio.file.Path data, String fileName, Long expectedVersion) throws IOException {
+        if (!bundleUploads.tryAcquire()) {
+            throw new DocsException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "busy",
+                    "Another app upload is still being processed. Try again in a moment.", Map.of("retryAfterSeconds", 5));
+        }
+        try {
+            return uploadBundleLocked(id, data, fileName, expectedVersion);
+        } finally {
+            bundleUploads.release();
+        }
+    }
+
+    private Map<String, Object> uploadBundleLocked(long id, java.nio.file.Path data, String fileName, Long expectedVersion) throws IOException {
         long max = (long) props.maxBundleMb() * 1024 * 1024;
-        if (data.length > max) {
+        long length = java.nio.file.Files.size(data);
+        if (length > max) {
             throw new BlobStore.TooLargeException("The upload is larger than " + props.maxBundleMb() + " MB.");
         }
         PageRow before = livePage(id);
@@ -828,18 +859,25 @@ public class DocsService {
             throw DocsException.bad("Only webapp pages take an app upload.");
         }
         checkVersion(before, expectedVersion);
-        List<BundleReader.Entry> entries;
-        if (BundleReader.looksLikeZip(data)) {
-            entries = BundleReader.zip(data);
-        } else if (MimeSniffer.isUtf8Text(java.util.Arrays.copyOf(data, Math.min(data.length, 4096)))) {
-            entries = BundleReader.singleHtml(data);
+        byte[] head;
+        try (java.io.InputStream in = java.nio.file.Files.newInputStream(data)) {
+            head = in.readNBytes(4096);
+        }
+        record StoredEntry(String path, String mime, BlobStore.Stored stored) {}
+        List<StoredEntry> entries;
+        if (BundleReader.looksLikeZip(head)) {
+            entries = BundleReader.zip(data, (path, mime, in) -> new StoredEntry(path, mime, blobs.put(in, BundleReader.MAX_UNPACKED)));
+        } else if (MimeSniffer.isUtf8Text(head)) {
+            try (java.io.InputStream in = java.nio.file.Files.newInputStream(data)) {
+                entries = List.of(new StoredEntry("index.html", BundleReader.TYPES.get("html"), blobs.put(in, max)));
+            }
         } else {
             throw DocsException.bad("Upload an index.html file or a .zip.");
         }
         ArrayNode manifest = json.createArrayNode();
         long total = 0;
-        for (BundleReader.Entry e : entries.stream().sorted(Comparator.comparing(BundleReader.Entry::path)).toList()) {
-            BlobStore.Stored s = blobs.put(e.bytes());
+        for (StoredEntry e : entries.stream().sorted(Comparator.comparing(StoredEntry::path)).toList()) {
+            BlobStore.Stored s = e.stored();
             manifest.addObject().put("path", e.path()).put("sha256", s.sha256()).put("size", s.size()).put("mime", e.mime());
             total += s.size();
         }
