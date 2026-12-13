@@ -11,7 +11,8 @@ export const FALLBACK_HEIGHT = 600;
 export function acceptHeight(e: { source: unknown; data: unknown }, frameWindow: unknown): number | null {
   if (!frameWindow || e.source !== frameWindow) return null;
   const d = e.data as { type?: unknown; px?: unknown } | null;
-  if (!d || typeof d !== "object" || d.type !== "hub:height" || typeof d.px !== "number" || !Number.isFinite(d.px)) return null;
+  if (!d || typeof d !== "object" || d.type !== "hub:height" || typeof d.px !== "number" || !Number.isFinite(d.px))
+    return null;
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(d.px)));
 }
 

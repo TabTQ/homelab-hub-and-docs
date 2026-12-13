@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { centreBox, clampView, clientToWorld, easeInOut, fitBox, fullView, lerpView, panBy, screenScale, wheelFactor, zoomAt, zoomOf, MAX_ZOOM } from "./viewport";
+import {
+  centreBox,
+  clampView,
+  clientToWorld,
+  easeInOut,
+  fitBox,
+  fullView,
+  lerpView,
+  panBy,
+  screenScale,
+  wheelFactor,
+  zoomAt,
+  zoomOf,
+  MAX_ZOOM,
+} from "./viewport";
 
 const W = { w: 1800, h: 968 };
 
@@ -10,7 +24,8 @@ describe("viewport maths", () => {
   });
   it("zooming about a point keeps that point fixed on screen", () => {
     const v = { x: 300, y: 100, w: 900, h: 484 };
-    const px = 700, py = 300;
+    const px = 700,
+      py = 300;
     const z = zoomAt(v, W, 1.6, px, py);
     expect((px - z.x) / z.w).toBeCloseTo((px - v.x) / v.w, 6);
     expect((py - z.y) / z.h).toBeCloseTo((py - v.y) / v.h, 6);

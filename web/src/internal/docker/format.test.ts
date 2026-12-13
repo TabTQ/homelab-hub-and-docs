@@ -1,10 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, groupByProject, matches, memAvailable, memUsed, parseSize, pct, ports, runToCompose, runToEnv, shortTime, splitArgs, splitLogLine, tone, webPort } from "./format";
+import {
+  formatBytes,
+  groupByProject,
+  matches,
+  memAvailable,
+  memUsed,
+  parseSize,
+  pct,
+  ports,
+  runToCompose,
+  runToEnv,
+  shortTime,
+  splitArgs,
+  splitLogLine,
+  tone,
+  webPort,
+} from "./format";
 import type { Container, RunSpec } from "./types";
 
 const c = (over: Partial<Container>): Container => ({
-  id: "a".repeat(64), name: "web", image: "nginx", state: "running", status: "Up", health: null, ports: "", created: "", runningFor: "",
-  project: null, service: null, stack: null, protected: false, protectedReason: null, canUpdate: false, canRemove: false, ...over,
+  id: "a".repeat(64),
+  name: "web",
+  image: "nginx",
+  state: "running",
+  status: "Up",
+  health: null,
+  ports: "",
+  created: "",
+  runningFor: "",
+  project: null,
+  service: null,
+  stack: null,
+  protected: false,
+  protectedReason: null,
+  canUpdate: false,
+  canRemove: false,
+  ...over,
 });
 
 describe("tone", () => {
@@ -31,7 +62,11 @@ describe("matches", () => {
 
 describe("groupByProject", () => {
   it("sorts projects and puts standalone containers last", () => {
-    const g = groupByProject([c({ name: "x" }), c({ name: "b", project: "zeta" }), c({ name: "a", project: "alpha", stack: "alpha" })]);
+    const g = groupByProject([
+      c({ name: "x" }),
+      c({ name: "b", project: "zeta" }),
+      c({ name: "a", project: "alpha", stack: "alpha" }),
+    ]);
     expect(g.map((x) => x.project)).toEqual(["alpha", "zeta", null]);
     expect(g[0].stack).toBe(true);
     expect(g[1].stack).toBe(false);
@@ -51,7 +86,10 @@ describe("ports", () => {
 
 describe("logs", () => {
   it("splits docker timestamps", () => {
-    expect(splitLogLine("2026-10-02T10:00:01.123456789Z hello world")).toEqual({ ts: "2026-10-02T10:00:01.123456789Z", text: "hello world" });
+    expect(splitLogLine("2026-10-02T10:00:01.123456789Z hello world")).toEqual({
+      ts: "2026-10-02T10:00:01.123456789Z",
+      text: "hello world",
+    });
     expect(splitLogLine("no stamp")).toEqual({ ts: null, text: "no stamp" });
     expect(shortTime("2026-10-02T10:00:01.12Z")).toBe("10:00:01");
   });
@@ -77,8 +115,14 @@ describe("splitArgs", () => {
 
 describe("runToCompose", () => {
   const spec: RunSpec = {
-    image: "ghcr.io/me/app:1.2", name: "app", ports: ["8080:80", ""], volumes: [{ source: "/srv/app", target: "/data", readOnly: true }],
-    env: [{ key: "TOKEN", value: "s3cret" }], restart: "always", network: "proxy", command: ["serve", "--port", "80"],
+    image: "ghcr.io/me/app:1.2",
+    name: "app",
+    ports: ["8080:80", ""],
+    volumes: [{ source: "/srv/app", target: "/data", readOnly: true }],
+    env: [{ key: "TOKEN", value: "s3cret" }],
+    restart: "always",
+    network: "proxy",
+    command: ["serve", "--port", "80"],
   };
   it("writes an equivalent service with env values kept in .env", () => {
     const y = runToCompose(spec);

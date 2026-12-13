@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { assignConstellations, backgroundStars, branchOf, buildFigure, layoutConstellations, rectsOverlap, SKY_H, SKY_W, starRadius } from "./constellation";
+import {
+  assignConstellations,
+  backgroundStars,
+  branchOf,
+  buildFigure,
+  layoutConstellations,
+  rectsOverlap,
+  SKY_H,
+  SKY_W,
+  starRadius,
+} from "./constellation";
 import { CONSTELLATIONS, CONSTELLATION_KEYS, getConstellation } from "./constellations";
 
 const SIZES = [13, 7, 14, 8, 6, 9, 4, 5, 3, 5, 2];
 const ns = (count: number) => Array.from({ length: count }, (_, i) => (i * 3) % 6);
-const inputs = (keys: string[], sizes = SIZES) => keys.map((key, i) => ({ key, ns: ns(sizes[i]), name: "Data Engineering" }));
+const inputs = (keys: string[], sizes = SIZES) =>
+  keys.map((key, i) => ({ key, ns: ns(sizes[i]), name: "Data Engineering" }));
 
 describe("assignment", () => {
   const keys = assignConstellations(SIZES.map((count) => ({ count })));
@@ -22,7 +33,11 @@ describe("assignment", () => {
     expect(stars[2]).toBeGreaterThan(stars[10]);
   });
   it("honours a known constellation key and keeps it away from automatic picks", () => {
-    const k = assignConstellations([{ count: 14 }, { count: 6, constellation: "scorpius" }, { count: 5, constellation: "bogus" }]);
+    const k = assignConstellations([
+      { count: 14 },
+      { count: 6, constellation: "scorpius" },
+      { count: 5, constellation: "bogus" },
+    ]);
     expect(k[1]).toBe("scorpius");
     expect(k[0]).not.toBe("scorpius");
     expect(CONSTELLATION_KEYS).toContain(k[2]);
@@ -104,7 +119,9 @@ describe("sky layout", () => {
   });
   it("keeps clear of the centre rings", () => {
     for (const p of layoutConstellations(inputs(keys))) {
-      expect(rectsOverlap(p.rect, { x0: SKY_W / 2 - 40, x1: SKY_W / 2 + 40, y0: SKY_H / 2 - 40, y1: SKY_H / 2 + 40 })).toBe(false);
+      expect(
+        rectsOverlap(p.rect, { x0: SKY_W / 2 - 40, x1: SKY_W / 2 + 40, y0: SKY_H / 2 - 40, y1: SKY_H / 2 + 40 }),
+      ).toBe(false);
     }
   });
   it("still fits when groups are big or many", () => {
@@ -112,18 +129,36 @@ describe("sky layout", () => {
     const ks = assignConstellations(sizes.map((count) => ({ count })));
     const g = layoutConstellations(inputs(ks, sizes), SKY_W, SKY_H);
     expect(g).toHaveLength(sizes.length);
-    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) expect(rectsOverlap(g[i].rect, g[j].rect)).toBe(false);
+    for (let i = 0; i < g.length; i++)
+      for (let j = i + 1; j < g.length; j++) expect(rectsOverlap(g[i].rect, g[j].rect)).toBe(false);
   });
   it("is deterministic and handles tiny input", () => {
     expect(layoutConstellations(inputs(keys))).toEqual(layoutConstellations(inputs(keys)));
     expect(layoutConstellations([])).toEqual([]);
-    expect(layoutConstellations([{ key: "lyra", ns: [] }, { key: "crux", ns: [1] }])).toHaveLength(2);
+    expect(
+      layoutConstellations([
+        { key: "lyra", ns: [] },
+        { key: "crux", ns: [1] },
+      ]),
+    ).toHaveLength(2);
   });
 });
 
 describe("branches, stars and background", () => {
   it("assigns branches in thirds and caps star size", () => {
-    expect(Array.from({ length: 11 }, (_, i) => branchOf(i, 11))).toEqual(["raven", "raven", "raven", "raven", "bear", "bear", "bear", "bear", "wolf", "wolf", "wolf"]);
+    expect(Array.from({ length: 11 }, (_, i) => branchOf(i, 11))).toEqual([
+      "raven",
+      "raven",
+      "raven",
+      "raven",
+      "bear",
+      "bear",
+      "bear",
+      "bear",
+      "wolf",
+      "wolf",
+      "wolf",
+    ]);
     expect(starRadius(100)).toBeLessThanOrEqual(10);
     expect(starRadius(0)).toBeLessThan(starRadius(1));
   });

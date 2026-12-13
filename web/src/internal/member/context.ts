@@ -1,12 +1,18 @@
 // Who is looking at the hub: the answer of GET /api/member/context, and what it means for the app.
 
 export interface MemberContext {
-  memberPort: boolean; authenticated: boolean; role: "admin" | "member" | null;
-  name: string | null; personId: number | null; canAdd: boolean; mustChange: boolean;
+  memberPort: boolean;
+  authenticated: boolean;
+  role: "admin" | "member" | null;
+  name: string | null;
+  personId: number | null;
+  canAdd: boolean;
+  mustChange: boolean;
 }
 
 /** null = an older server without the endpoint (or it failed): the app behaves exactly as before. */
-export const isMemberContext = (v: any): v is MemberContext => !!v && typeof v === "object" && typeof v.memberPort === "boolean";
+export const isMemberContext = (v: any): v is MemberContext =>
+  !!v && typeof v === "object" && typeof v.memberPort === "boolean";
 
 /**
  * Member mode: on the member port, or signed in as a member, or (main port only) the person asked for the member

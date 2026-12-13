@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Alerts · Homelab Hub v2 mock</title>
+<link rel="stylesheet" href="assets/hub.css"><link rel="stylesheet" href="assets/mock.css"></head>
+<body><div class="mock-note">Hand-made mock: what an alert looks like on a phone with the ntfy app. The text and headers are exactly what the hub sends (checked in the smoke test) · <a href="index.html">Back to the summary</a></div>
+<div class="doc">
+  <div class="eyebrow">New in v2</div>
+  <h1 class="display">Alerts</h1>
+  <p class="sub">When a status light has been down for <code>after</code> seconds (60 by default) the hub sends one message, and one more when it is back. Two items that watch the same address send one message. A blip shorter than the wait sends nothing.</p>
+  <div class="phone" aria-label="Phone notifications">
+    <div class="notif"><div class="app">ntfy · homelab · now</div><b>Homelab: Jellyfin down</b>Jellyfin is down: connection refused (for 1 min).</div>
+    <div class="notif"><div class="app">ntfy · homelab · 14 min later</div><b>Homelab: Jellyfin recovered</b>Jellyfin is back up after 15 min.</div>
+    <div class="notif"><div class="app">ntfy · homelab · test</div><b>Homelab: Homelab Hub recovered</b>Test alert from Homelab Hub. If you can read this, alerts work.</div>
+  </div>
+  <h2>Setting it up</h2>
+  <p>Add this to <code>dashboard.yaml</code> on the Config page, and the topic to <code>secrets.env</code> (an ntfy topic is effectively a password):</p>
+<pre>alerts:
+  url: "https://ntfy.sh/${secret:NTFY_TOPIC}"   # or your own ntfy, Home Assistant, a Discord bridge...
+  format: ntfy        # ntfy (default) or json
+  after: 60           # seconds a light must stay down first (0 to 3600)
+  recovery: true      # also say when it is back</pre>
+  <p>Then <code>POST /api/admin/alerts/test</code> (or wait for something to go down) to check it. <code>GET /api/alerts</code> lists the last 20 messages with their HTTP result, never the address.</p>
+  <h3>The json format</h3>
+<pre>{"event":"down","name":"Jellyfin","message":"Jellyfin is down: connection refused (for 1 min).","downSeconds":61}</pre>
+  <h3>ntfy headers sent</h3>
+  <table><tr><th>Header</th><th>Down</th><th>Recovered</th></tr>
+  <tr><td>Title</td><td>Homelab: NAME down</td><td>Homelab: NAME recovered</td></tr>
+  <tr><td>Priority</td><td>high</td><td>default</td></tr>
+  <tr><td>Tags</td><td>rotating_light</td><td>white_check_mark</td></tr></table>
+</div></body></html>

@@ -320,6 +320,36 @@ class MemberAccountsApiTest {
     }
 
     @Test
+    void aMemberRecordsOnlyTheirOwnPaymentsAndTheirChangesShowTheirName() throws Exception {
+        Member w = member(true);
+        Member other = member(false);
+        Res forOther = asMember(post(B + "/expenses"), w, expense("Fuel", 9000, other.id(), "2026-08", 4, List.of(w.id(), other.id())));
+        assertThat(forOther.status()).isEqualTo(422);
+        assertThat(forOther.body().get("errors").has("paidBy")).isTrue();
+
+        Res mine = asMember(post(B + "/expenses"), w, expense("Fuel", 9000, w.id(), "2026-08", 4, List.of(w.id(), other.id())));
+        assertThat(mine.status()).isEqualTo(201);
+        assertThat(mine.body().get("changedBy").asText()).isEqualTo("member");
+        assertThat(mine.body().get("changedByPersonId").asLong()).isEqualTo(w.id());
+        long id = mine.body().get("id").asLong();
+
+        // Editing their own entry cannot move the payment to someone else either; the admin can.
+        Map<String, Object> edit = new LinkedHashMap<>(expense("Fuel", 9000, other.id(), "2026-08", 4, List.of(w.id(), other.id())));
+        edit.put("version", mine.body().get("version").asInt());
+        assertThat(asMember(put(B + "/expenses/" + id), w, edit).status()).isEqualTo(422);
+        Res byAdmin = admin(put(B + "/expenses/" + id), edit);
+        assertThat(byAdmin.status()).isEqualTo(200);
+        assertThat(byAdmin.body().get("changedBy").asText()).isEqualTo("admin");
+
+        // Members can read an entry's history (they can see every entry anyway).
+        Res h = asMember(get(B + "/expenses/" + id + "/history"), other, null);
+        assertThat(h.status()).isEqualTo(200);
+        assertThat(h.body()).hasSize(2);
+        assertThat(h.body().get(0).get("changedByName").asText()).isEqualTo(w.name());
+        assertThat(h.body().get(1).get("changedBy").asText()).isEqualTo("admin");
+    }
+
+    @Test
     void theMonthViewIsReadOnlyForMembersAndCarriesCreatedBy() throws Exception {
         Member w = member(true);
         Res added = asMember(post(B + "/expenses"), w, expense("Tea", 4000, w.id(), "2026-07", 3, List.of(w.id())));
@@ -426,7 +456,7 @@ class MemberAccountsApiTest {
             for (RequestPostProcessor who : new RequestPostProcessor[] {req -> { req.setSession(m.session()); return req; }, user("admin")}) {
                 MockHttpServletResponse res = mvc.perform(b.with(onMemberPort()).with(who).with(csrf()).with(from(m.ip()))).andReturn().getResponse();
                 assertThat(res.getStatus()).as("%s %s", r[0], r[1]).isEqualTo(404);
-                assertThat(res.getContentAsString()).isEqualTo("{\"error\":\"not_found\"}");
+                assertThat(res.getContentAsString()).startsWith("{\"error\":\"not_found\",").contains("\"type\":\"urn:homelab-hub:problem:not_found\"");
             }
         }
         // What does exist on that port.

@@ -30,7 +30,7 @@ class StaticResourcesTest {
         try {
             Files.createDirectories(DIR.resolve("images"));
             Files.write(DIR.resolve("images").resolve("logo.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
-            Files.writeString(DIR.resolve("secrets.env"), "SECRET=hunter2\n");
+            TestSupport.writeSecrets(DIR.resolve("secrets.env"), "SECRET=hunter2\n");
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

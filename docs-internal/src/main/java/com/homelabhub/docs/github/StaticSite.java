@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.homelabhub.docs.BlobStore;
 import com.homelabhub.docs.DocsProperties;
-import com.homelabhub.docs.HubEmbed;
+import com.homelabhub.common.webapp.HubEmbed;
 import com.homelabhub.docs.PageRenderer;
 import java.io.IOException;
 import java.io.InputStream;

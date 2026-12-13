@@ -16,24 +16,24 @@ SERVICES = """
         href: https://pve.example.ts.net
         widget:
           type: proxmox
-          url: https://192.168.10.102:8006
+          url: https://192.0.2.102:8006
           username: hub@pve!homepage
           password: SUPERSECRET-ONE
           node: pve
     - Raspberry Pi:
         - Grafana:
             icon: grafana.png
-            href: http://192.168.10.101:3000/
+            href: http://192.0.2.101:3000/
         - Weird:
             href: javascript:alert(1)
             icon: "<img src=x>"
 - Media:
     - qBittorrent:
         icon: qbittorrent.svg
-        href: http://192.168.10.131:8090/
+        href: http://192.0.2.131:8090/
         widget:
           type: qbittorrent
-          url: http://192.168.10.131:8090
+          url: http://192.0.2.131:8090
           username: admin
           password: SUPERSECRET-TWO
           fields: [leech]
@@ -43,14 +43,14 @@ SERVICES = """
 - Power Management:
     - WOL Proxmox:
         icon: /images/power-system.png
-        href: http://192.168.10.101:3002/wake/mac/AA:BB:CC:DD:EE:01?target=Proxmox%20Server
-        ping: 192.168.10.102
+        href: http://192.0.2.101:3002/wake/mac/AA:BB:CC:DD:EE:01?target=Proxmox%20Server
+        ping: 192.0.2.102
     - Shutdown Proxmox:
-        href: http://192.168.10.101:3002/node/pve/shutdown
+        href: http://192.0.2.101:3002/node/pve/shutdown
     - Container Toggles:
         - Toggle Apps LXC:
-            href: http://192.168.10.101:3002/toggle/pve/lxc/100
-            ping: 192.168.10.130
+            href: http://192.0.2.101:3002/toggle/pve/lxc/100
+            ping: 192.0.2.130
 """
 
 
@@ -82,7 +82,7 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(pve["widget"]["password"], "${secret:PVE_PASSWORD}")
         pi = doc["groups"][0]["items"][1]
         self.assertEqual(pi["name"], "Raspberry Pi")
-        self.assertEqual(pi["items"][0]["href"], "http://192.168.10.101:3000/")
+        self.assertEqual(pi["items"][0]["href"], "http://192.0.2.101:3000/")
 
     def test_no_credential_ever_reaches_the_output_or_the_template(self):
         out, sec = self.run_convert()
@@ -103,7 +103,7 @@ class ConvertTest(unittest.TestCase):
         actions = {a["id"]: a for a in doc["actions"]}
         self.assertEqual(actions["wol-proxmox"]["type"], "wol")
         self.assertEqual(actions["wol-proxmox"]["mac"], "AA:BB:CC:DD:EE:01")
-        self.assertEqual(actions["wol-proxmox"]["status"], {"icmp": "192.168.10.102"})
+        self.assertEqual(actions["wol-proxmox"]["status"], {"icmp": "192.0.2.102"})
         self.assertEqual(actions["shutdown-proxmox"], {"id": "shutdown-proxmox", "label": "Shutdown Proxmox", "type": "proxmox-node", "node": "pve", "command": "shutdown"})
         toggle = actions["toggle-apps-lxc"]
         self.assertEqual((toggle["type"], toggle["kind"], toggle["vmid"]), ("proxmox-guest", "lxc", 100))

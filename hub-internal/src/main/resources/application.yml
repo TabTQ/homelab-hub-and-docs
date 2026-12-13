@@ -14,11 +14,18 @@ server:
     include-message: never
 
 spring:
+  application:
+    name: hub-internal
+  # Requests, @Scheduled jobs and SSE sends run on virtual threads (Java 21). Locks held across I/O are ReentrantLocks,
+  # not synchronized, so they do not pin carrier threads.
+  threads:
+    virtual:
+      enabled: true
   main:
     banner-mode: off
   datasource:
     # Pragmas as URL params (sqlite-jdbc applies them per connection). Verified by SchemaAndPragmasTest.
-    url: jdbc:sqlite:${HUB_DATA_DIR:./data}/hub.db?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL
+    url: jdbc:sqlite:${HUB_DATA_DIR:./data}/hub.db?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE
     hikari:
       maximum-pool-size: 4
   flyway:
@@ -28,14 +35,27 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus needs the admin login (AuthSecurity); with auth mode none it is refused.
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 logging:
+  # One JSON object per line in Elastic Common Schema, with request.id from the X-Request-Id filter. For plain text
+  # (local development) set HUB_LOG_FORMAT to an empty value; the run-local scripts do.
+  structured:
+    format:
+      console: ${HUB_LOG_FORMAT:ecs}
   level:
     root: INFO
     org.springframework.web: INFO
 
 hub:
+  backup:
+    # Run after each backup (sh -c, with BACKUP_PATH set), e.g. restic or rclone to an encrypted remote. Nothing is bundled.
+    offbox-command: ${HUB_BACKUP_OFFBOX_COMMAND:}
+    offbox-timeout: ${HUB_BACKUP_OFFBOX_TIMEOUT:PT1H}
   proxmox:
     url: ${PROXMOX_API_URL:}
     token: ${PROXMOX_API_TOKEN:}
@@ -44,6 +64,10 @@ hub:
   legacy:
     enabled: true
     block-cross-site: true
+    # Callers of /wake, /toggle and /node need the key LEGACY_API_KEY from secrets.env (header "Authorization: Bearer <key>")
+    # OR an address in this list (comma separated addresses or CIDR ranges, for callers that cannot send a header).
+    # With neither set, only private/Tailscale addresses get in and a warning is logged at startup.
+    allowed-networks: ${HUB_LEGACY_ALLOWED_NETWORKS:}
   auth:
     # all = the whole dashboard needs the password (default, decision D7 revised / D12)
     # edit = only /api/admin/** needs it, none = no login at all
@@ -55,6 +79,10 @@ hub:
     # Marks the session and CSRF cookies Secure. Turn on only when EVERY way you open the dashboard is https: over plain http the
     # browser refuses to store a Secure cookie, so login would silently fail.
     secure-cookies: ${HUB_SECURE_COOKIES:false}
+    # Comma separated addresses or CIDR ranges of reverse proxies in front of the hub (tailscale serve, cloudflared): only
+    # from these are X-Forwarded-For (the real client, for the login limits and the audit log) and X-Forwarded-Proto
+    # (https: Secure cookies and HSTS) believed. Empty = ignore both headers. Same machine: 127.0.0.1,::1
+    trusted-proxies: ${HUB_TRUSTED_PROXIES:}
   terminal:
     # The Terminal page: a shell on this machine (or another declared in dashboard.yaml `terminals:`) over SSH.
     # Off unless HUB_TERMINAL_ENABLED=true. Refuses to turn on when HUB_AUTH_MODE=none.

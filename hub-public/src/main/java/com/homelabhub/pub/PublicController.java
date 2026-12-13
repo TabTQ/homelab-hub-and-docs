@@ -1,6 +1,5 @@
 package com.homelabhub.pub;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 
@@ -16,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class PublicController {
 
-    private static final byte[] UNAVAILABLE_BODY =
-            "{\"error\":\"snapshot_unavailable\"}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] UNAVAILABLE_BODY = com.homelabhub.common.web.Problems.json(503, "snapshot_unavailable",
+            "The portfolio has not been published yet.");
 
     private final SnapshotStore snapshotStore;
 

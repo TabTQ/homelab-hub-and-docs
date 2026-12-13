@@ -14,10 +14,14 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * Proxmox API client on the JDK HttpClient. Error message wording intentionally matches the legacy wol-server
- * ("Failed to get status for LXC100 on node pve. HTTP 500: ..."), because the legacy routes expose it.
+ * Proxmox API client on the JDK HttpClient. Error message wording follows the legacy wol-server
+ * ("Failed to get status for LXC100 on node pve. HTTP 500"), but since suggestion 1 without Proxmox's own response body:
+ * the messages reach callers of the open legacy routes, and the body can name paths, users and permissions. The body is
+ * logged on the server instead (cleaned and shortened).
  */
 public class HttpProxmoxClient implements ProxmoxClient {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(HttpProxmoxClient.class);
 
     /** Proxmox node names are host names. Anything else would let a caller steer the request path. */
     private static final Pattern NODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9.-]{0,62}");
@@ -45,7 +49,7 @@ public class HttpProxmoxClient implements ProxmoxClient {
         HttpResponse<String> r = send(get(url),
                 e -> "Error communicating with Proxmox API for " + label + " on node " + node + ": " + e.getMessage());
         if (r.statusCode() != 200) {
-            throw httpError(r, "Failed to get status for " + label + " on node " + node + ". HTTP " + r.statusCode() + ": " + r.body());
+            throw httpError(r, "Failed to get status for " + label + " on node " + node + ". HTTP " + r.statusCode());
         }
         try {
             return GuestStatus.fromString(json.readTree(r.body()).path("data").path("status").asText(null));
@@ -64,7 +68,7 @@ public class HttpProxmoxClient implements ProxmoxClient {
         HttpResponse<String> r = send(post(url, null),
                 e -> "Error " + action + " " + label + " on node " + node + ": " + e.getMessage());
         if (r.statusCode() < 200 || r.statusCode() >= 300) {
-            throw httpError(r, "Failed to " + action + " " + label + " on node " + node + ". HTTP " + r.statusCode() + ": " + r.body());
+            throw httpError(r, "Failed to " + action + " " + label + " on node " + node + ". HTTP " + r.statusCode());
         }
         return upid(r.body());
     }
@@ -78,7 +82,7 @@ public class HttpProxmoxClient implements ProxmoxClient {
         HttpResponse<String> r = send(post(url, "command=" + URLEncoder.encode(command, StandardCharsets.UTF_8)),
                 e -> "Error sending " + command + " command to node " + node + ": " + e.getMessage());
         if (r.statusCode() < 200 || r.statusCode() >= 300) {
-            throw httpError(r, "Failed to " + command + " node " + node + ". HTTP " + r.statusCode() + ": " + r.body());
+            throw httpError(r, "Failed to " + command + " node " + node + ". HTTP " + r.statusCode());
         }
     }
 
@@ -131,6 +135,8 @@ public class HttpProxmoxClient implements ProxmoxClient {
     }
 
     private static ProxmoxException httpError(HttpResponse<String> r, String message) {
+        String body = r.body() == null ? "" : com.homelabhub.internal.audit.AuditLog.clean(r.body()).strip();
+        log.warn("{} (Proxmox said: {})", message, body.length() > 300 ? body.substring(0, 300) + "..." : body);
         boolean auth = r.statusCode() == 401 || r.statusCode() == 403;
         return new ProxmoxException(auth ? ProxmoxException.Kind.UNAUTHORIZED : ProxmoxException.Kind.HTTP_ERROR, message);
     }

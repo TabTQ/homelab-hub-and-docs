@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { deviceKids, deviceMatches, homelabCount, isActive, matches, relatedSkills, sectionCounts, textOk, toggle, tokens } from "./filter";
+import {
+  deviceKids,
+  deviceMatches,
+  homelabCount,
+  isActive,
+  matches,
+  relatedSkills,
+  sectionCounts,
+  textOk,
+  toggle,
+  tokens,
+} from "./filter";
 import type { Device, Portfolio } from "./types";
 
 const f = (picked: string[] = [], q = "", mode: "all" | "any" = "all") => ({ picked: new Set(picked), mode, q });
@@ -38,10 +49,31 @@ describe("filter matching", () => {
 });
 
 const device = (over: Partial<Device> = {}): Device => ({
-  dbId: 1, id: "h-pi", key: "pi", cat: "raspberry_pi", name: "Pi", ip: null, summary: "", hw: [], skills: [], t: "pi",
-  containers: [], services: [], network: [], ...over,
+  dbId: 1,
+  id: "h-pi",
+  key: "pi",
+  cat: "raspberry_pi",
+  name: "Pi",
+  ip: null,
+  summary: "",
+  hw: [],
+  skills: [],
+  t: "pi",
+  containers: [],
+  services: [],
+  network: [],
+  ...over,
 });
-const svc = (name: string, skills: string[]) => ({ dbId: 1, id: "s-" + name, name, ct: null, port: null, fn: null, skills, t: name.toLowerCase() });
+const svc = (name: string, skills: string[]) => ({
+  dbId: 1,
+  id: "s-" + name,
+  name,
+  ct: null,
+  port: null,
+  fn: null,
+  skills,
+  t: name.toLowerCase(),
+});
 
 describe("homelab filtering", () => {
   const d = device({ skills: ["Docker"], services: [svc("Grafana", ["Grafana"]), svc("Portainer", ["Docker"])] });
@@ -62,16 +94,64 @@ describe("homelab filtering", () => {
 
 const portfolio = (): Portfolio => ({
   profile: { name: "N", title: "T", bio: [], socials: {}, stats: [], skills: [], t: "" },
-  experience: [{ id: "e-1", dbId: 1, role: "R", company: "C", client: null, duration: "d", location: null, summary: "s", highlights: [], skills: ["Python", "Redshift"], tags: [], t: "r c python redshift" }],
-  projects: [{ id: "p-1", dbId: 1, kind: "small", title: "P", description: "d", repo: null, live: null, type: null, skills: ["Python", "NumPy"], tags: [], t: "p python numpy" }],
-  education: [{ id: "a-1", dbId: 1, type: "Degree", title: "M", inst: "I", date: "d", desc: null, url: null, skills: [], t: "m i" }],
-  homelab: [], skills: [],
+  experience: [
+    {
+      id: "e-1",
+      dbId: 1,
+      role: "R",
+      company: "C",
+      client: null,
+      duration: "d",
+      location: null,
+      summary: "s",
+      highlights: [],
+      skills: ["Python", "Redshift"],
+      tags: [],
+      t: "r c python redshift",
+    },
+  ],
+  projects: [
+    {
+      id: "p-1",
+      dbId: 1,
+      kind: "small",
+      title: "P",
+      description: "d",
+      repo: null,
+      live: null,
+      type: null,
+      skills: ["Python", "NumPy"],
+      tags: [],
+      t: "p python numpy",
+    },
+  ],
+  education: [
+    {
+      id: "a-1",
+      dbId: 1,
+      type: "Degree",
+      title: "M",
+      inst: "I",
+      date: "d",
+      desc: null,
+      url: null,
+      skills: [],
+      t: "m i",
+    },
+  ],
+  homelab: [],
+  skills: [],
 });
 
 describe("section counts and related skills", () => {
   it("counts matches per section", () => {
     expect(sectionCounts(f(["Python"]), portfolio())).toEqual({ experience: 1, projects: 1, education: 0, homelab: 0 });
-    expect(sectionCounts(f(["Redshift"]), portfolio())).toEqual({ experience: 1, projects: 0, education: 0, homelab: 0 });
+    expect(sectionCounts(f(["Redshift"]), portfolio())).toEqual({
+      experience: 1,
+      projects: 0,
+      education: 0,
+      homelab: 0,
+    });
   });
   it("education is hidden by any skill filter but found by text", () => {
     expect(sectionCounts(f(["Python"]), portfolio()).education).toBe(0);

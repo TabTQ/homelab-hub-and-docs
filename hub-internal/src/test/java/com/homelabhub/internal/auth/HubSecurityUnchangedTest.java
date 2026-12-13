@@ -55,8 +55,13 @@ class HubSecurityUnchangedTest {
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; "
                         + "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
         assertThat(r.headers().firstValue("X-Frame-Options")).contains("DENY");
-        assertThat(r.headers().firstValue("Referrer-Policy")).contains("no-referrer");
+        // Suggestion 3 changed two things on purpose: same-origin (so same-origin writes carry a real Origin) and CORP.
+        assertThat(r.headers().firstValue("Referrer-Policy")).contains("same-origin");
+        assertThat(r.headers().firstValue("Cross-Origin-Resource-Policy")).contains("same-origin");
+        assertThat(r.headers().firstValue("Strict-Transport-Security")).as("plain http: no HSTS").isEmpty();
         assertThat(r.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+        assertThat(r.headers().firstValue("Permissions-Policy")).hasValueSatisfying(v -> assertThat(v).contains("camera=()"));
+        assertThat(r.headers().firstValue("Cross-Origin-Opener-Policy")).contains("same-origin");
         assertThat(r.headers().allValues("Set-Cookie")).anyMatch(c -> c.startsWith("XSRF-TOKEN="));
     }
 
@@ -72,13 +77,13 @@ class HubSecurityUnchangedTest {
 
     @Test
     void errorBodiesAreTheSame() throws Exception {
-        assertThat(send(req("/api/me")).body()).isEqualTo("{\"error\":\"unauthenticated\"}");
+        assertThat(send(req("/api/me")).body()).startsWith("{\"error\":\"unauthenticated\",").contains("\"type\":\"urn:homelab-hub:problem:unauthenticated\"");
         String wrongHost = raw("GET /api/auth/status HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n");
         assertThat(wrongHost).startsWith("HTTP/1.1 400");
-        assertThat(wrongHost).contains("{\"error\":\"Invalid Host header. Add the name to HUB_ALLOWED_HOSTS if it is yours.\"}");
+        assertThat(wrongHost).contains("{\"error\":\"Invalid Host header. Add the name to HUB_ALLOWED_HOSTS if it is yours.\",\"message\"");
         HttpResponse<String> wrong = send(req("/api/auth/login").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"password\":\"nope\"}")));
-        assertThat(wrong.body()).isEqualTo("{\"error\":\"invalid_credentials\"}");
+        assertThat(wrong.body()).startsWith("{\"error\":\"invalid_credentials\",").contains("\"type\":\"urn:homelab-hub:problem:invalid_credentials\"");
     }
 
     /** java.net.http refuses to set Host, so a foreign Host goes over a plain socket. */

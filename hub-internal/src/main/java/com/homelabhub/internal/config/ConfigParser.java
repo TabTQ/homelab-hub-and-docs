@@ -251,7 +251,7 @@ public final class ConfigParser {
         // ---- document ---------------------------------------------------------------------------------------
 
         DashboardConfig readRoot(M root) {
-            known(root, "", "version", "title", "theme", "widgets", "pinned", "groups", "actions", "defaults", "terminals", "dockerHosts", "docs", "machines");
+            known(root, "", "version", "title", "theme", "widgets", "pinned", "groups", "actions", "defaults", "terminals", "dockerHosts", "docs", "machines", "alerts");
             Integer version = integer(root, "version", "", 1, 1);
             if (version == null && !root.map().containsKey("version")) {
                 err("version", root.line(), "'version: 1' is required.");
@@ -315,7 +315,44 @@ public final class ConfigParser {
             String docsUrl = readDocsUrl(root);
             String portfolioUrl = readPortfolioUrl(root);
             return new DashboardConfig(title == null ? "Homelab" : title, theme, widgets, pinned, groups, actions, defaults, terminals,
-                    dockerHosts, docsUrl, portfolioUrl, machines);
+                    dockerHosts, docsUrl, portfolioUrl, machines, readAlerts(root));
+        }
+
+        /** alerts: {url, format, after, recovery}. The url may contain ${secret:NAME}; it is checked with each reference stood in for. */
+        Alerts readAlerts(M root) {
+            N n = root.map().get("alerts");
+            if (n == null) {
+                return null;
+            }
+            M m = map(n, "alerts");
+            if (m == null) {
+                return null;
+            }
+            known(m, "alerts", "url", "format", "after", "recovery");
+            String raw = str(m, "url", "alerts", true, 500);
+            if (raw == null) {
+                return null;
+            }
+            int line = m.map().get("url").line();
+            String probe = SECRET_REF_ANYWHERE.matcher(raw).replaceAll("x");
+            if (probe.equals("x")) {
+                probe = "https://x/"; // the whole url is a secret: its shape is checked when it is used
+            }
+            try {
+                URI u = new URI(probe);
+                String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+                if (!(scheme.equals("http") || scheme.equals("https")) || u.getHost() == null || u.getHost().isEmpty()) {
+                    err("alerts.url", line, "'url' must be an http:// or https:// address, such as https://ntfy.sh/${secret:NTFY_TOPIC}.");
+                    return null;
+                }
+            } catch (java.net.URISyntaxException e) {
+                err("alerts.url", line, "'url' is not a valid URL.");
+                return null;
+            }
+            String format = oneOf(m, "format", "alerts", false, "ntfy", "json");
+            Integer after = integer(m, "after", "alerts", 0, 3600);
+            Boolean recovery = bool(m, "recovery", "alerts");
+            return new Alerts(raw, format == null ? "ntfy" : format, after == null ? 60 : after, recovery == null || recovery);
         }
 
         /** docs: {url}: where the top bar's Docs link goes (docs plan D-L2). Only a link: the hub never calls it. */
@@ -579,7 +616,7 @@ public final class ConfigParser {
                         }
                     }
                     if (!okPort) {
-                        err(p + ".tcp", m.map().get("tcp").line(), "'tcp' must look like host:port, for example 192.168.10.101:3000.");
+                        err(p + ".tcp", m.map().get("tcp").line(), "'tcp' must look like host:port, for example 192.0.2.101:3000.");
                         return null;
                     }
                     return new StatusCheck(StatusCheck.Kind.TCP, hp, from, to, insecure);
@@ -596,11 +633,12 @@ public final class ConfigParser {
             if (m == null) {
                 return null;
             }
-            String type = oneOf(m, "type", p, true, "proxmox", "proxmoxbackupserver", "filebrowser", "qbittorrent");
+            String type = oneOf(m, "type", p, true, "proxmox", "proxmoxbackupserver", "filebrowser", "qbittorrent", "prometheus", "airquality");
             if (type == null) {
                 return null;
             }
-            String url = url(m, "url", p, true, false);
+            boolean air = type.equals("airquality");
+            String url = air && !m.map().containsKey("url") ? "https://air-quality-api.open-meteo.com" : url(m, "url", p, true, false);
             String tls = oneOf(m, "tls", p, false, "system", "insecure", "pinned");
             tls = tls == null ? "system" : tls;
             String fp = str(m, "fingerprint", p, false, 100);
@@ -614,18 +652,35 @@ public final class ConfigParser {
             if (tls.equals("pinned") && fp == null) {
                 err(p + ".tls", m.line(), "tls: pinned needs a 'fingerprint'.");
             }
-            Set<String> allowed = new LinkedHashSet<>(List.of("type", "url", "tls", "fingerprint", "username", "password"));
+            Set<String> allowed = new LinkedHashSet<>(List.of("type", "url", "tls", "fingerprint"));
+            Map<String, String> opts = new LinkedHashMap<>();
+            switch (type) {
+                case "airquality" -> {
+                    allowed.addAll(List.of("latitude", "longitude"));
+                    coordinate(m, "latitude", p, 90, opts);
+                    coordinate(m, "longitude", p, 180, opts);
+                }
+                case "prometheus" -> {
+                    // Prometheus usually needs no login; behind a proxy it may take basic auth.
+                    allowed.addAll(List.of("queries", "username", "password"));
+                    String user = str(m, "username", p, false, 200);
+                    if (user != null) {
+                        opts.put("username", user);
+                        credential(m, "password", p, true, opts);
+                    }
+                    promQueries(m, p, opts);
+                }
+                default -> {
+                    allowed.addAll(List.of("username", "password"));
+                    String user = str(m, "username", p, true, 200);
+                    if (user != null) {
+                        opts.put("username", user);
+                    }
+                    credential(m, "password", p, true, opts);
+                }
+            }
             if (type.equals("proxmox")) {
                 allowed.add("node");
-            }
-            known(m, p, allowed.toArray(new String[0]));
-            Map<String, String> opts = new LinkedHashMap<>();
-            String user = str(m, "username", p, true, 200);
-            if (user != null) {
-                opts.put("username", user);
-            }
-            credential(m, "password", p, true, opts);
-            if (type.equals("proxmox")) {
                 String node = str(m, "node", p, true, 63);
                 if (node != null && !NODE.matcher(node).matches()) {
                     err(p + ".node", m.map().get("node").line(), "'node' must be a Proxmox node name such as pve.");
@@ -633,7 +688,58 @@ public final class ConfigParser {
                     opts.put("node", node);
                 }
             }
+            known(m, p, allowed.toArray(new String[0]));
             return url == null ? null : new WidgetSpec(type, url, tls, fp, opts);
+        }
+
+        /** A decimal latitude/longitude within +-limit, kept as text. */
+        void coordinate(M m, String key, String p, double limit, Map<String, String> into) {
+            String v = str(m, key, p, true, 20);
+            if (v == null) {
+                return;
+            }
+            try {
+                double d = Double.parseDouble(v);
+                if (Double.isFinite(d) && Math.abs(d) <= limit) {
+                    into.put(key, Double.toString(d));
+                    return;
+                }
+            } catch (NumberFormatException ignored) {
+                // falls through
+            }
+            err(YamlTree.join(p, key), m.map().get(key).line(), "'" + key + "' must be a number from -" + (int) limit + " to " + (int) limit + ", such as 28.61.");
+        }
+
+        /** queries: 1..6 of {label, query, unit}, stored as q0.label, q0.query, q0.unit. */
+        void promQueries(M m, String p, Map<String, String> into) {
+            N n = m.map().get("queries");
+            String qp = YamlTree.join(p, "queries");
+            if (n == null) {
+                err(qp, m.line(), "'queries' is required: a list of {label, query}.");
+                return;
+            }
+            if (!(n instanceof L l) || l.items().isEmpty() || l.items().size() > 6) {
+                err(qp, n.line(), "'queries' must be a list of 1 to 6 entries such as {label: CPU, query: \"...\", unit: \"%\"}.");
+                return;
+            }
+            for (int i = 0; i < l.items().size(); i++) {
+                String ip = qp + "[" + i + "]";
+                M q = map(l.items().get(i), ip);
+                if (q == null) {
+                    continue;
+                }
+                known(q, ip, "label", "query", "unit");
+                String label = str(q, "label", ip, true, 30);
+                String query = str(q, "query", ip, true, 400);
+                String unit = str(q, "unit", ip, false, 8);
+                if (label != null && query != null) {
+                    into.put("q" + i + ".label", label);
+                    into.put("q" + i + ".query", query);
+                    if (unit != null) {
+                        into.put("q" + i + ".unit", unit);
+                    }
+                }
+            }
         }
 
         /** Keeps a valid ${secret:NAME}. A literal value is reported by scanPlaintextCredentials, wherever it appears. */
@@ -944,7 +1050,7 @@ public final class ConfigParser {
         /** dockerHosts: machines the Docker page manages over SSH (docs/design-history/docker-feature-plan.md). Same fields as terminals. */
         List<DockerHostSpec> readDockerHosts(M root) {
             List<DockerHostSpec> out = new ArrayList<>();
-            readSshHosts(root, "dockerHosts", "Docker host", MAX_DOCKER_HOSTS, List.of("protect"), (spec, m, p) -> {
+            readSshHosts(root, "dockerHosts", "Docker host", MAX_DOCKER_HOSTS, List.of("protect", "allowHostAccess"), (spec, m, p) -> {
                 List<String> protect = new ArrayList<>();
                 N pn = m.map().get("protect");
                 if (pn instanceof L pl) {
@@ -959,8 +1065,9 @@ public final class ConfigParser {
                 } else if (pn != null && !(pn instanceof S ps && ps.isNull())) {
                     err(p + ".protect", pn.line(), "'protect' must be a list of container names.");
                 }
+                Boolean hostAccess = bool(m, "allowHostAccess", p);
                 out.add(new DockerHostSpec(spec.id(), spec.label(), spec.host(), spec.port(), spec.user(), spec.key(), spec.hostKey(),
-                        List.copyOf(protect)));
+                        List.copyOf(protect), Boolean.TRUE.equals(hostAccess)));
             });
             return out;
         }

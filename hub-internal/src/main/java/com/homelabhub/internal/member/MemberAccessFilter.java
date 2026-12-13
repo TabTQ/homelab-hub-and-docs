@@ -1,6 +1,5 @@
 package com.homelabhub.internal.member;
 
-import com.homelabhub.auth.AuthSecurity;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -110,6 +109,7 @@ public final class MemberAccessFilter extends OncePerRequestFilter {
     }
 
     private static void deny(HttpServletResponse res, HttpStatus status, String error) throws IOException {
-        AuthSecurity.json(res, status, "{\"error\":\"" + error + "\"}");
+        com.homelabhub.common.web.Problems.write(res, status.value(), error,
+                status == HttpStatus.FORBIDDEN ? "A member account may not do this." : null);
     }
 }

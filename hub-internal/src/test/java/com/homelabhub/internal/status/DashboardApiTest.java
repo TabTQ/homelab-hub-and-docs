@@ -48,16 +48,16 @@ class DashboardApiTest {
               - name: Proxmox
                 items:
                   - name: PVE
-                    href: https://192.168.10.102:8006
+                    href: https://192.0.2.102:8006
                     icon: proxmox.svg
-                    status: {icmp: 192.168.10.102}
-                    widget: {type: proxmox, url: "https://192.168.10.102:8006", node: pve, username: "hub@pve!homepage", password: "${secret:TOP_SECRET_NAME}"}
+                    status: {icmp: 192.0.2.102}
+                    widget: {type: proxmox, url: "https://192.0.2.102:8006", node: pve, username: "hub@pve!homepage", password: "${secret:TOP_SECRET_NAME}"}
                   - name: Nested
                     items:
-                      - {name: Grafana, href: "http://192.168.10.101:3000/"}
+                      - {name: Grafana, href: "http://192.0.2.101:3000/"}
                       - {name: Wake, action: wake-pve}
             actions:
-              - {id: wake-pve, label: Wake Proxmox, type: wol, mac: "aa:bb:cc:dd:ee:01", status: {icmp: 192.168.10.102}}
+              - {id: wake-pve, label: Wake Proxmox, type: wol, mac: "aa:bb:cc:dd:ee:01", status: {icmp: 192.0.2.102}}
               - {id: pve-off, label: Shutdown, type: proxmox-node, node: pve, command: shutdown}
               - {id: lxc-100, label: Apps, type: proxmox-guest, node: pve, kind: lxc, vmid: 100}
             """;

@@ -1,7 +1,6 @@
 package com.homelabhub.internal.terminal;
 
-import com.homelabhub.auth.AuthProperties;
-import com.homelabhub.auth.LoginRateLimiter;
+import com.homelabhub.internal.auth.StepUp;
 import com.homelabhub.internal.config.DashboardConfig.TerminalSpec;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -11,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,26 +25,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/terminal")
 class TerminalController {
 
-    /** bcrypt only looks at 72 bytes; hashing huge inputs is a cheap way to burn CPU. Same limit as the login. */
-    private static final int MAX_PASSWORD_LENGTH = 200;
-
     private final TerminalFeature feature;
     private final TerminalTickets tickets;
     private final TerminalSessionManager sessions;
     private final TerminalAudit audit;
-    private final LoginRateLimiter limiter;
-    private final PasswordEncoder encoder;
-    private final AuthProperties auth;
+    private final StepUp stepUp;
 
     TerminalController(TerminalFeature feature, TerminalTickets tickets, TerminalSessionManager sessions, TerminalAudit audit,
-                       LoginRateLimiter limiter, PasswordEncoder encoder, AuthProperties auth) {
+                       StepUp stepUp) {
         this.feature = feature;
         this.tickets = tickets;
         this.sessions = sessions;
         this.audit = audit;
-        this.limiter = limiter;
-        this.encoder = encoder;
-        this.auth = auth;
+        this.stepUp = stepUp;
     }
 
     @GetMapping("/config")
@@ -90,26 +81,26 @@ class TerminalController {
         if (host.isEmpty()) {
             return error(HttpStatus.NOT_FOUND, "unknown_host", "There is no terminal with that id in dashboard.yaml.");
         }
-        // Wrong step-up passwords count against the same lockout as wrong logins.
-        LoginRateLimiter.Decision d = limiter.check(ip);
-        if (!d.allowed()) {
-            long secs = Math.max(1, (d.retryAfter().toMillis() + 999) / 1000);
-            audit.record(TerminalAudit.Event.denied, hostId, ip, ua, "reason=rate_limited");
-            Map<String, Object> b = new LinkedHashMap<>();
-            b.put("error", "too_many_attempts");
-            b.put("message", "Too many wrong passwords. Try again in " + secs + " s.");
-            b.put("retryAfterSeconds", secs);
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", String.valueOf(secs)).body(b);
+        // Wrong step-up passwords count against the same lockout as wrong logins (reserved before bcrypt, refunded when right).
+        StepUp.Result check = stepUp.check(body.password(), ip);
+        switch (check.outcome()) {
+            case OK -> { }
+            case RATE_LIMITED, BUSY -> {
+                long secs = check.retryAfterSeconds();
+                boolean busy = check.outcome() == StepUp.Outcome.BUSY;
+                audit.record(TerminalAudit.Event.denied, hostId, ip, ua, busy ? "reason=busy" : "reason=rate_limited");
+                Map<String, Object> b = new LinkedHashMap<>();
+                b.put("error", busy ? "busy" : "too_many_attempts");
+                b.put("message", busy ? "The hub is checking other passwords right now. Try again in a moment."
+                        : "Too many wrong passwords. Try again in " + secs + " s.");
+                b.put("retryAfterSeconds", secs);
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", String.valueOf(secs)).body(b);
+            }
+            default -> {
+                audit.record(TerminalAudit.Event.denied, hostId, ip, ua, "reason=wrong_password");
+                return error(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Wrong password.");
+            }
         }
-        String given = body.password() == null ? "" : body.password();
-        boolean tooLong = given.length() > MAX_PASSWORD_LENGTH;
-        boolean matches = encoder.matches(tooLong ? "x" : given, auth.auth().passwordHash());
-        if (!matches || tooLong || given.isEmpty()) {
-            limiter.recordFailure(ip);
-            audit.record(TerminalAudit.Event.denied, hostId, ip, ua, "reason=wrong_password");
-            return error(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Wrong password.");
-        }
-        limiter.recordSuccess(ip);
         if (sessions.active() >= feature.props().maxSessions()) {
             audit.record(TerminalAudit.Event.denied, hostId, ip, ua, "reason=limit");
             return error(HttpStatus.CONFLICT, "limit", limitMessage(feature.props().maxSessions()));

@@ -152,14 +152,14 @@ class StatusServiceTest {
 
     @Test
     void autoStatusDerivesATcpCheckFromHttpLinksOnly() {
-        config(doc("defaults: {status: auto}\n", "      - {name: Web, href: \"http://192.168.10.5:8080/x\"}\n      - {name: Secure, href: \"https://svc.lan/\"}\n"
+        config(doc("defaults: {status: auto}\n", "      - {name: Web, href: \"http://192.0.2.5:8080/x\"}\n      - {name: Secure, href: \"https://svc.lan/\"}\n"
                 + "      - {name: Rel, href: /portfolio}\n      - {name: NoLink}\n      - {name: Act, action: w, href: \"http://ignored\"}\n",
                 "  - {id: w, label: W, type: wol, mac: \"AA:BB:CC:DD:EE:FF\"}\n"));
         assertThat(service.ids()).containsExactlyInAnyOrder("item:g0.0", "item:g0.1");
         service.runRound();
         var c = org.mockito.ArgumentCaptor.forClass(StatusCheck.class);
         verify(checker, atLeastOnce()).run(c.capture());
-        assertThat(c.getAllValues()).extracting(StatusCheck::target).containsExactlyInAnyOrder("192.168.10.5:8080", "svc.lan:443");
+        assertThat(c.getAllValues()).extracting(StatusCheck::target).containsExactlyInAnyOrder("192.0.2.5:8080", "svc.lan:443");
         assertThat(c.getAllValues()).allMatch(x -> x.kind() == StatusCheck.Kind.TCP);
     }
 

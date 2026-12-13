@@ -160,13 +160,22 @@ class BudgetController {
 
     @PutMapping("/expenses/{id}")
     Expense updateExpense(@PathVariable long id, @RequestBody Map<String, Object> body) {
-        return service.updateExpense(id, body);
+        MemberPrincipal m = member();
+        return service.updateExpense(id, body, m == null ? null : m.personId());
     }
 
+    /** Soft delete: the entry stops counting but keeps its history (see {@link #expenseHistory}). */
     @DeleteMapping("/expenses/{id}")
     Map<String, Object> deleteExpense(@PathVariable long id) {
-        service.deleteExpense(id);
+        MemberPrincipal m = member();
+        service.deleteExpense(id, m == null ? null : m.personId());
         return Map.of("deleted", id);
+    }
+
+    /** Who added, changed and deleted an entry, and when, with the entry before and after each change. Oldest first. */
+    @GetMapping("/expenses/{id}/history")
+    List<BudgetModels.HistoryEntry> expenseHistory(@PathVariable long id) {
+        return service.expenseHistory(id);
     }
 
     // ---------------------------------------------------------------- recurring
@@ -231,6 +240,22 @@ class BudgetController {
         h.setContentDisposition(ContentDisposition.attachment().filename(BudgetPdf.filename(r[0], r[1])).build());
         h.setCacheControl(CacheControl.noStore());
         return new ResponseEntity<>(pdf, h, HttpStatus.OK);
+    }
+
+    /** The same statement and filter as the PDF, as a flat CSV table (one row per entry, one share column per person). */
+    @GetMapping("/export.csv")
+    ResponseEntity<byte[]> exportCsv(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                     @RequestParam(required = false) String split, @RequestParam(required = false) String people) {
+        LocalDate[] r = BudgetService.range(from, to);
+        StatementFilter filter = StatementFilter.parse(split, people);
+        if (member() == null) {
+            ledger.materialise(YearMonth.from(r[1]));
+        }
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
+        h.setContentDisposition(ContentDisposition.attachment().filename(BudgetCsv.filename(r[0], r[1])).build());
+        h.setCacheControl(CacheControl.noStore());
+        return new ResponseEntity<>(BudgetCsv.render(ledger.statement(r[0], r[1]), filter), h, HttpStatus.OK);
     }
 
     // ---------------------------------------------------------------- errors (same shapes as the portfolio editor)

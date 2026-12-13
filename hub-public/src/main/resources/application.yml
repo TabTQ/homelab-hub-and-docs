@@ -7,8 +7,20 @@ hub:
   snapshot:
     dir: ${HUB_SNAPSHOT_DIR:./snapshot}
 spring:
+  application:
+    name: hub-public
+  # Requests, @Scheduled jobs and SSE sends run on virtual threads (Java 21). Locks held across I/O are ReentrantLocks,
+  # not synchronized, so they do not pin carrier threads.
+  threads:
+    virtual:
+      enabled: true
   main:
     banner-mode: off
 logging:
+  # One JSON object per line in Elastic Common Schema, with request.id from the X-Request-Id filter. For plain text
+  # (local development) set HUB_LOG_FORMAT to an empty value; the run-local scripts do.
+  structured:
+    format:
+      console: ${HUB_LOG_FORMAT:ecs}
   level:
     root: INFO

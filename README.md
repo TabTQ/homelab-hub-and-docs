@@ -3,7 +3,7 @@
 A self-hosted control panel for a small homelab, plus a companion **Docs** app: a dashboard with live status, a validated YAML
 config you edit in the browser, confirmed and audited power actions (Wake-on-LAN, Proxmox), a shared-expenses page, a browser
 terminal, a Docker manager, and a Confluence-style knowledge base whose pages (including interactive web apps) can be published
-to the internet one hostname at a time. Java 17 / Spring Boot, SQLite, React; it runs on a Raspberry Pi 4 and a small Proxmox LXC.
+to the internet one hostname at a time. Java 21 / Spring Boot, SQLite, React; it runs on a Raspberry Pi 4 and a small Proxmox LXC.
 
 > **Status.** This is a personal project built for one homelab (a Raspberry Pi 4 plus a Proxmox host) and published as a reference
 > and a starting point. It is tested (see [Design](#design) · [Build and test](#build-and-test)) but opinionated: expect to adapt `dashboard.yaml`,
@@ -57,7 +57,10 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
 
 **Dashboard** (`hub-internal`)
 - Groups of service tiles (nested groups allowed) with live up/down status (TCP, HTTP, or ICMP ping), pushed to the browser over Server-Sent Events.
-- Widgets: host resources (CPU, memory, disk, temperature, uptime, network), Proxmox VE, Proxmox Backup Server, File Browser, qBittorrent.
+- Widgets: host resources (CPU, memory, disk, temperature, uptime, network), Proxmox VE, Proxmox Backup Server, File Browser, qBittorrent,
+  **Prometheus** (up to six PromQL numbers on one line) and **outdoor air quality** (India's AQI from PM2.5/PM10, with the US AQI, via Open-Meteo, no key).
+- **Uptime page**: every status light's uptime %, outages and a timeline for the last 24 hours, 7 days or 30 days. Only changes are stored.
+- **Alerts**: a message to ntfy (or any webhook) when a light has been down for a while, and another when it is back.
 - Quick actions and a `Ctrl+K` command palette across services, actions and pages. Light and dark themes.
 - Tiles have fixed, consistent sizes (plain tile / widget tile), one-line names, and adapt to the screen width.
 
@@ -65,7 +68,7 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
 - Wake-on-LAN (magic packet), Proxmox host shutdown and reboot, Proxmox LXC/VM start and stop.
 - Every action is a two-step flow: *prepare* shows what will happen, *confirm* executes it. Destructive ones need the target's name typed.
 - Proxmox tasks are followed to the end (the UI shows the real result, not just "sent"). Every attempt is written to an audit log.
-- The **legacy wol-server URLs** (`/wake/...`, `/toggle/...`, `/node/...`) still work with the same response shapes, so other tools that call them keep working.
+- The **legacy wol-server URLs** (`/wake/...`, `/toggle/...`, `/node/...`) still work with the same response shapes, so other tools that call them keep working. They now need the key `LEGACY_API_KEY` or an allowed address, node commands are `POST` only, and `/toggle` only touches guests declared in `dashboard.yaml` (see *Security*).
 
 **Config editor**
 - `dashboard.yaml` is edited in the browser (CodeMirror), validated on the server with line-numbered messages, shown as a diff before saving, and kept in a 50-version history with restore.
@@ -87,6 +90,9 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
   down only shows an error for that host.
 - Start, stop, restart, remove, and **Update** (pull + recreate) for compose containers. Every change is two-step with the exact
   command shown first; stop/remove need the name typed. The hub's own containers (and any listed under `protect:`) cannot be stopped.
+  Run, stack deploy/pull/delete (and down with volumes), container remove and Update also ask for the dashboard password again.
+  Containers that would run privileged or mount host system paths (`/`, `/etc`, the Docker socket, ...) are refused unless the host
+  has `allowHostAccess: true`.
 - Logs: last 200/1000/5000 lines, live follow, search with highlight, wrap, timestamps, copy.
 - **Create containers** two ways: **stacks** (a `compose.yaml` + `.env` edited in the browser, validated by `docker compose` on the
   host before saving, 20-version history, deploy/pull/stop/down/delete), or a quick **run form** (image, ports, volumes, env,
@@ -102,6 +108,9 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
 - Month summary: per person paid, share, this month, carried in, settled, to settle; **who pays whom** (a short list of
   transfers, netted across everyone); unpaid balances **carry over**. **Mark paid** records a payment, including a part payment.
 - **PDF export** for this month, any month or any date range, shared from the phone's share sheet (download as a fallback).
+- **Change history**: every add, edit and delete of an expense is kept with who did it, when, and the entry before and after
+  (`GET /api/admin/budget/expenses/{id}/history`). Deleting an expense is a soft delete: it stops counting but keeps its history.
+  A ledger member with *can add* can only record payments they made themselves; the admin can record anyone's.
 - Nothing runs unless the page is open: the page is a separate lazy-loaded chunk, with no polling and no server-side job.
 
 **Portfolio** (moved to the Docs LXC; the hub keeps a card with a link to the editor and to the public site)
@@ -211,7 +220,14 @@ flowchart LR
     W3 -.->|portfolio editor| DI
     S --> PU
     S --> DI
+    C[web-common<br/>shared web pieces] --> PU
+    C --> IN
+    C --> DI
 ```
+
+`web-common` holds what several apps share: the SQLite backup (`VACUUM INTO`, integrity check, restore, off-box hook), the
+`X-Request-Id` filter, the RFC 9457 error bodies, the public apps' security-header filter, and the webapp bundle CSP and
+`hub-embed.js` (docs-internal and docs-public). It uses plain `java.sql` only, so the public apps' dependency bans still hold.
 
 `hub-internal` packages: `auth`, `legacy`, `wol`, `proxmox`, `config`, `status`, `dashboard`, `widgets`, `actions`,
 `budget`, `terminal`, `docker`, `backup`, `audit`. The `portfolio` package moved to `docs-internal` (`com.homelabhub.docs.portfolio`).
@@ -272,7 +288,7 @@ flowchart LR
 | Decision | Why |
 |---|---|
 | **Separate containers, snapshot file between them** (the editor and the public portfolio are both on the Docs LXC) | The public side cannot be exploited into doing anything privileged because it has nothing privileged. SQLite in WAL mode also misbehaves on read-only mounts, so sharing the database was rejected. |
-| **Java 17, Spring Boot 3.5, plain JDBC (`JdbcClient`), Flyway, SQLite** | Familiar, boring and fast to test on a Pi; the schema is small, so Hibernate's community SQLite dialect was not worth it. Pragmas (WAL, foreign keys, busy timeout) are set per connection in the JDBC URL. |
+| **Java 21, Spring Boot 3.5, plain JDBC (`JdbcClient`), Flyway, SQLite** | Familiar, boring and fast to test on a Pi; the schema is small, so Hibernate's community SQLite dialect was not worth it. Pragmas (WAL, foreign keys, busy timeout) are set per connection in the JDBC URL. |
 | **`dashboard.yaml` is opaque text with validation** | The text file is the source of truth (editable over SSH). Form-assisted edits insert or cut text at the right place instead of re-serialising, so comments and layout survive. Only layouts the editor does not understand fall back to re-formatting, and the UI says so. |
 | **YAML parsed compose-only** | SnakeYAML's constructors are not used and aliases are refused, which removes the object-construction and alias-bomb classes of YAML attacks. |
 | **Secrets are references** | Credentials are `${secret:NAME}` in the YAML, resolved from environment (`HUB_SECRET_NAME`) or `secrets.env`. A plaintext credential in the YAML is a validation **error**. |
@@ -327,7 +343,9 @@ the budget; a test checks that).
 
 Budget tables (`V4__budget.sql`): money is stored as **integer paise**, never floating point. Each expense stores its per-person
 shares (so adding a person later never changes old expenses). A generated recurring entry keeps a link to its definition; when it
-is deleted a skip row stops it being created again. Migration `V3` is deliberately left free for the planned Terminal feature,
+is deleted a skip row stops it being created again. Since `V8__budget_expense_history.sql`, a delete sets `deleted_at` instead of removing the row, and
+`budget_expense_history` keeps one row per add, edit and delete (actor, time, before/after JSON); the migration gives every existing
+expense one `add` row from its `created_at` and `created_by`. Migration `V3` is deliberately left free for the planned Terminal feature,
 and Flyway runs with `out-of-order` enabled so that a `V3` added later still applies on a database that already has `V4`.
 
 ## Configuration
@@ -349,27 +367,45 @@ groups:
   - name: Proxmox
     items:
       - name: Proxmox VE
-        href: https://192.168.10.102:8006
+        href: https://192.0.2.102:8006
         icon: proxmox.svg                   # name (downloaded once), /images/x.png, or https URL
-        status: {tcp: "192.168.10.102:8006"}
+        status: {tcp: "192.0.2.102:8006"}
         widget:
           type: proxmox
-          url: https://192.168.10.102:8006
+          url: https://192.0.2.102:8006
           node: pve
           username: "root@pam!homepage"
           password: "${secret:PVE_PASSWORD}"   # never plaintext
+      - name: Prometheus
+        href: http://192.0.2.110:9090
+        widget:
+          type: prometheus
+          url: http://192.0.2.110:9090        # username/password optional (basic auth behind a proxy)
+          queries:
+            - {label: CPU,  query: '100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100', unit: "%"}
+            - {label: Temp, query: 'max(node_hwmon_temp_celsius)', unit: "°C"}
+      - name: Air outside
+        widget: {type: airquality, latitude: 28.61, longitude: 77.21}   # no key; refreshed every 10 minutes
       - name: Power
         items:                                # nested group
           - {name: Wake NAS, action: wake-nas}
 
+alerts:                                     # optional
+  url: "https://ntfy.sh/${secret:NTFY_TOPIC}"  # any http(s) address; the topic is a secret in practice
+  format: ntfy                              # ntfy (default) | json (event, name, message, downSeconds)
+  after: 60                                 # seconds a light must stay down before a message (0..3600)
+  recovery: true                            # also say when it is back
+
 actions:
-  - {id: wake-nas, label: Wake NAS, type: wol, mac: "AA:BB:CC:DD:EE:FF", status: {icmp: 192.168.10.50}}
+  - {id: wake-nas, label: Wake NAS, type: wol, mac: "AA:BB:CC:DD:EE:FF", status: {icmp: 192.0.2.50}}
   - {id: pve-off,  label: Shutdown Proxmox, type: proxmox-node, node: pve, command: shutdown}
   - {id: apps,     label: Apps LXC, type: proxmox-guest, node: pve, kind: lxc, vmid: 100}
 ```
 
 - Status checks: `tcp: host:port`, `http: url` (optional `expect:` status code, `tls:`), `icmp: host`.
-- Widget types: `resources`, `search`, `proxmox`, `proxmoxbackupserver`, `filebrowser`, `qbittorrent`.
+- Widget types: `resources`, `search`, `proxmox`, `proxmoxbackupserver`, `filebrowser`, `qbittorrent`, `prometheus`, `airquality`.
+- Air quality numbers are a model estimate for the coordinates (Open-Meteo, CAMS), not a station. The AQI shown is India's CPCB scale worked
+  out from the *current* PM2.5 and PM10 (the official index uses 24-hour averages), so treat it as a guide for "windows shut, purifier on".
 - Action types: `wol`, `proxmox-node` (`shutdown` | `reboot`), `proxmox-guest` (`lxc` | `qemu`).
 - Unknown keys, bad URLs, duplicate action ids, actions referenced but missing, and plaintext credentials are reported with line numbers.
 - Optional `machines:` groups the dashboard by the host, VM or container each service runs on. The dashboard has a "By machine / By group"
@@ -430,6 +466,14 @@ terminals:
 
 - Optional `dockerHosts:` for the Docker page (see *Docker setup*): the same fields as `terminals:` plus `protect:` (container names
   the page may never stop, restart, update or remove). Containers labelled `com.homelabhub.self=true` (the hub's own) are always protected.
+  `allowHostAccess` (default `false`) is the explicit opt-in for containers that can take over the host. Without it the run form
+  refuses bind mounts of `/`, `/etc`, `/root`, `/boot`, `/proc`, `/sys`, `/dev`, `/var`, `/run`, `/usr`, `/home`, anything under
+  `/root`, `/var/lib/docker` or `/proc`, any `docker.sock`/`containerd.sock`, and writable mounts inside `/etc`, `/boot`, `/usr`,
+  `/sys`, `/dev` (read-only files such as `/etc/localtime` stay allowed). Before a stack deploy or pull the hub asks the host for
+  `docker compose config --format json` and also refuses `privileged: true`, `pid: host`, `userns_mode: host`, `cap_add` of
+  `ALL`/`SYS_ADMIN`/`SYS_MODULE`/`SYS_PTRACE`/`SYS_RAWIO`/`DAC_READ_SEARCH` and `*=unconfined` security options. With the opt-in
+  these are shown as warnings instead. Set it only on a host where such containers (e.g. Portainer, Watchtower, monitoring agents)
+  are intended.
 
 ```yaml
 dockerHosts:
@@ -440,9 +484,10 @@ dockerHosts:
     key: hub_docker_ed25519
     hostKey: "SHA256:..."
     protect: [pihole]
+    allowHostAccess: false   # true only where privileged / docker.sock containers are intended
   - id: media
     label: Media LXC
-    host: 192.168.1.50
+    host: 192.0.2.50
     user: hubdocker
     key: hub_docker_ed25519
     hostKey: "SHA256:..."
@@ -453,22 +498,27 @@ dockerHosts:
 | Variable | Purpose |
 |---|---|
 | `HUB_PASSWORD_HASH` | bcrypt hash of the dashboard password (`hash-password` command). Double every `$` for compose. |
-| `HUB_AUTH_MODE` | `all` (default: whole dashboard needs the password), `edit` (only editors), `none` |
+| `HUB_AUTH_MODE` | `all` (default: whole dashboard needs the password), `edit` (viewing is open; every change, every `/api/actions/**` call and `/api/admin/**` need the login), `none` (no login: the dashboard is view-only, the config cannot be saved or restored, and a warning is logged at every start) |
 | `HUB_ALLOWED_HOSTS` | extra host names the dashboard answers to (IP addresses and `localhost` always work) |
-| `HUB_SECURE_COOKIES` | `true` marks the session and CSRF cookies `Secure`. Only when every way of opening the dashboard is https (see *Install on a phone*); default `false` |
+| `HUB_SECURE_COOKIES` | `true` marks the session and CSRF cookies `Secure`, renames the session cookie to `__Host-HUBSESSION` (everyone signs in once more after the switch) and sends `Strict-Transport-Security`. Only when every way of opening the dashboard is https (see *Install on a phone*); default `false` |
+| `HUB_TRUSTED_PROXIES` | addresses or CIDR ranges of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` are believed (for the login limiter, the audit log and https detection). Empty (default) = no proxy is trusted and the TCP peer is the client. `tailscale serve` on the Pi: `127.0.0.1,::1` |
+| `HUB_LEGACY_ALLOWED_NETWORKS` | addresses or CIDR ranges allowed to call the legacy `/wake`, `/toggle` and `/node` routes without the key (for callers that cannot send a header), e.g. `192.0.2.20/32`. See *Legacy routes* below |
 | `HUB_BUDGET_ZONE` | time zone for "today" on the Budget page (settlement dates, "This month" export); default `Asia/Kolkata` |
 | `HUB_PORT` / `HUB_PUBLIC_PORT` | 3010 / 3011 |
 | `HUB_DATA` | host folder for the data volume |
-| `PROXMOX_API_URL`, `PROXMOX_API_TOKEN` | Proxmox API access (`user@realm!tokenid=secret`) |
+| `PROXMOX_API_URL` | Proxmox API address |
+| `PROXMOX_API_TOKEN_FILE` | file holding the Proxmox API token (`user@realm!tokenid=secret`). The compose file sets it to the compose secret `/run/secrets/proxmox_api_token`, read from `deploy/secrets/proxmox_api_token` (`HUB_SECRETS_DIR`). `PROXMOX_API_TOKEN` still works outside compose, but not together with the `_FILE` variant. Docs has the same for `DOCS_CF_API_TOKEN_FILE` and `DOCS_GH_TOKEN_FILE`. |
 | `PROXMOX_TLS_MODE`, `PROXMOX_TLS_FINGERPRINT` | `pinned` (default), `system` or `insecure` |
 | `HUB_INTERNAL_JAVA_OPTS`, `HUB_PUBLIC_JAVA_OPTS` | JVM flags (default heap `-Xmx256m` / `-Xmx160m`) |
+| `HUB_LOG_FORMAT` | console log format of hub-internal and hub-public: `ecs` (default, JSON lines), `logstash`, `gelf`, or empty for plain text. Docs: `DOCS_LOG_FORMAT` |
+| `HUB_BACKUP_OFFBOX_COMMAND`, `HUB_BACKUP_OFFBOX_TIMEOUT` | shell command run after each backup with `$BACKUP_PATH` set (empty = none), and its time limit (`PT1H`). Docs: `DOCS_BACKUP_OFFBOX_*`. See *Operations* |
 | `HUB_TERMINAL_ENABLED` | `true` turns the Terminal page on (default `false`). Ignored when `HUB_AUTH_MODE=none` or no password is set |
 | `HUB_TERMINAL_IDLE_SECONDS`, `HUB_TERMINAL_MAX_SECONDS`, `HUB_TERMINAL_MAX_SESSIONS` | terminal limits: 900 / 7200 / 2 |
 | `HUB_DOCKER_ENABLED` | `true` turns the Docker page on (default `false`). Ignored when `HUB_AUTH_MODE=none` |
 | `HUB_DOCKER_COMMAND_TIMEOUT_SECONDS`, `HUB_DOCKER_JOB_TIMEOUT_SECONDS`, `HUB_DOCKER_LOG_FOLLOW_MAX_SECONDS` | Docker limits: 20 / 900 / 1800 |
 
 ### Data folder (`$HUB_DATA/hub`)
-`hub.db` · `config/dashboard.yaml` · `secrets.env` (`chmod 600`, lines `NAME=value`) · `images/` (portfolio images at `/images/`,
+`hub.db` · `config/dashboard.yaml` · `secrets.env` (lines `NAME=value`; must be `chmod 600` and owned by uid 10001: a file group or others can read is **not loaded**, an error with the `chmod` command is logged and every secret from it counts as unset until fixed) · `images/` (portfolio images at `/images/`,
 downloaded icons in `images/icons/`) · `backups/` (nightly, last 14) · `ssh/` (the Terminal and Docker pages' private keys, mode 600, owner uid 10001). The portfolio no longer lives here: its tables stay in `hub.db` untouched as the rollback copy (see the cutover in `docs/docs-setup-guide.md`).
 
 ## Security
@@ -480,26 +530,49 @@ side cannot reach the privileged side, and that a mistake in the browser cannot 
 | Area | Controls |
 |---|---|
 | **Public surface** | Separate container with no DB driver, no Proxmox client, no Spring Security (enforced at build time). Reads a sanitised snapshot only, size-capped, keeps its last good copy. Public bundle is checked for leaked admin code. Non-root user, read-only root filesystem, all capabilities dropped, `no-new-privileges`. |
-| **Login** | One password, bcrypt (cost 12). Session cookie `HUBSESSION` is `HttpOnly; SameSite=Strict`. No default or generated password: with no hash set, login is impossible. Failed logins are rate limited: per client 5 failures per 15 minutes trigger an escalating lockout (30 s up to 15 min), and a global cap of 30 failures per 10 minutes. |
-| **CSRF and origin** | Cookie-to-header CSRF token on all state changes. `Host` header allowlist against DNS rebinding. |
+| **Login** | One password, bcrypt (cost 12). Session cookie `HUBSESSION` (`__Host-HUBSESSION` with `HUB_SECURE_COOKIES=true`) is `HttpOnly; SameSite=Strict`. No default or generated password: with no hash set, login is impossible. Failed logins are rate limited: per client 5 failures per 15 minutes trigger an escalating lockout (30 s up to 15 min), and a global cap of 30 failures per 10 minutes. Each attempt is counted **before** bcrypt runs and refunded on success, so parallel guesses cannot slip past the limit; at most 2 bcrypt checks run at once (a third answers `429` `busy`). Ledger members have their own limiter, so they cannot lock the admin out. `X-Forwarded-For` is only believed from `HUB_TRUSTED_PROXIES`. The Terminal and Docker password step-up use the admin limiter. |
+| **CSRF and origin** | Cookie-to-header CSRF token on all state changes. Every request other than GET/HEAD/OPTIONS must carry a same-site `Origin` (or, when a browser sends none, `Referer`); a foreign one answers `403` `bad_origin`. Clients that send neither (curl, scripts) are not affected. `Host` header allowlist against DNS rebinding. `Cross-Origin-Resource-Policy: same-origin`, and HSTS (1 year) on https. |
 | **Content security** | Strict CSP (`script-src 'self'`, no third-party origins, `frame-ancestors 'none'`, `form-action 'self'`), `nosniff`. Self-hosted fonts and icons. Links from config are checked for scheme, external links use `rel="noopener noreferrer"`, icon names cannot escape their folder. |
 | **Power actions** | Prepare/confirm with a **one-time token bound to one action and one session, valid 30 s**. Typed confirmation for destructive actions. Per-target in-flight lock (a second click answers 409). Every attempt goes to `audit_log`. Guest and node identifiers are validated before any Proxmox call. |
 | **Proxmox** | Certificate **pinning** by default, 3 s connect and 10 s request timeouts, no redirects, task IDs (UPIDs) validated, the token never appears in logs or error messages. |
-| **Secrets** | Only as `${secret:NAME}` references; values live in `secrets.env` (mode 600) or environment. A plaintext credential in the YAML is a validation error. The client never receives secrets or hidden URLs. |
+| **Secrets** | Only as `${secret:NAME}` references; values live in `secrets.env` (refused unless mode 600) or environment. Upstream tokens (Proxmox, Cloudflare, GitHub, the tunnel) are compose secrets read from files (`*_FILE`), never environment variables, so they stay out of `docker inspect`. A plaintext credential in the YAML is a validation error. The client never receives secrets or hidden URLs. |
 | **Config parsing** | YAML parsed without object construction, aliases refused, size limits, atomic writes, `If-Match` on save. |
 | **Budget** | Everything under `/api/admin/budget`, so it needs the login in both `all` and `edit` modes and CSRF on writes (tested). Field-by-field server validation with caps (₹10,00,00,000.00 per amount, 50 people, months 2000-01..2100-12, statements up to 5 years), optimistic locking, bound SQL parameters only. The PDF file name is made by the server, never from user text; text the PDF font cannot draw is replaced, not trusted. |
 | **Portfolio writes** | In `docs-internal` now, behind the Docs login (`DOCSSESSION`, all auth modes and CSRF tested). Server-side validation of every field (slugs, enums, URLs with unsafe schemes refused), optimistic locking, transactional writes, snapshot written atomically. The hub has no portfolio routes any more (they answer 404). |
-| **Legacy routes** | Kept open on purpose (no login) so existing callers keep working, but a `Sec-Fetch-Site: cross-site` guard stops a web page in your browser from triggering them, and they share the per-target lock and audit log. |
+| **Legacy routes** | No dashboard login (existing callers keep working), but every call needs **either** the key `LEGACY_API_KEY` from `secrets.env` as `Authorization: Bearer <key>` (compared in constant time; use 32+ random characters, e.g. `openssl rand -hex 32`) **or** a source address in `HUB_LEGACY_ALLOWED_NETWORKS`. A wrong key is refused even from an allowed address. **Default when neither is set:** the routes keep working for private and Tailscale addresses only (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, link-local, `fc00::/7`) and a warning is logged at every start; a public source address is refused. Refusals answer `401`/`403` and are audited (`legacy-denied`). `/node/{node}/shutdown|reboot` only accept `POST` (`GET` answers `405`). `/toggle` only acts on guests declared as `proxmox-guest` actions in `dashboard.yaml` and shuts a running guest down cleanly (`shutdown`, not `stop`). Error bodies never echo Proxmox's response. A `Sec-Fetch-Site: cross-site` and Origin guard stops a web page in your browser from triggering them; they share the per-target lock and the audit log, which keeps the newest 50,000 rows with control characters stripped from every value. |
 | **Terminal** | Off unless `HUB_TERMINAL_ENABLED=true`; refuses to turn on without a login. Every route (and the WebSocket) is under `/api/admin`. The dashboard password is asked again for every session (**step-up**), checked with the same rate limiter as the login, and exchanged for a **one-time ticket** (30 s, bound to the login session and host) that the WebSocket presents as its first message, never in a URL. The upgrade needs the session cookie, a same-site `Origin` (cross-site WebSocket hijacking) and an allowed `Host`. Only hosts in `dashboard.yaml`; the SSH host key is **pinned** and checked before authenticating; the key file is a name inside `ssh/` (symlinks out of it refused); public-key auth only, no agent/port/X11 forwarding. The shell user `hubshell` has no sudo and its key only works from `127.0.0.1`. Idle/max-time/concurrency/message-size/output-queue limits. Sign-out closes the session. Audit keeps metadata only; tickets, passwords and terminal content are never logged. |
-| **Docker page** | Off unless `HUB_DOCKER_ENABLED=true`; refuses to turn on without a login; every route under `/api/admin` (login + CSRF). Only hosts in `dashboard.yaml`, reached over SSH with the same pinned-host-key, key-file-by-name and public-key-only rules as the Terminal. The browser only sends a host id and a container id: commands are built on the server from a fixed set of verbs, every value checked against a strict pattern **and** single-quoted; file contents and environment values travel on the SSH channel's stdin, never on a command line. Changes are prepare/confirm with a one-time token bound to the browser session (30 s), destructive ones need the name typed; the hub's own containers and `protect:` entries are refused. Audit keeps who/what/result only. The `hubdocker` user is in the `docker` group, which is **root on that host**: see *Known limitations*. |
+| **Docker page** | Off unless `HUB_DOCKER_ENABLED=true`; refuses to turn on without a login; every route under `/api/admin` (login + CSRF). Only hosts in `dashboard.yaml`, reached over SSH with the same pinned-host-key, key-file-by-name and public-key-only rules as the Terminal. The browser only sends a host id and a container id: commands are built on the server from a fixed set of verbs, every value checked against a strict pattern **and** single-quoted; file contents and environment values travel on the SSH channel's stdin, never on a command line. Changes are prepare/confirm with a one-time token bound to the browser session (30 s), destructive ones need the name typed; the hub's own containers and `protect:` entries are refused. Run, stack deploy/pull/delete, down with volumes, container remove and Update need the dashboard password again (**step-up**, same limiter as the login; a missing or wrong password keeps the token). Privileged containers and host-system mounts are refused unless the host has `allowHostAccess: true` (see Configuration). Audit keeps who/what/result only. The `hubdocker` user is in the `docker` group, which is **root on that host**: see *Known limitations*. |
 | **Containers** | Non-root users, dropped capabilities (`internal` keeps only `NET_RAW` for ping), `no-new-privileges`, read-only root, `/tmp` on tmpfs. |
 
 | **Docs** | Separate machine (its own LXC), its own login (`DOCSSESSION`, same hub-auth code and limits), its own Cloudflare tunnel; no credentials for the Pi and no network path to it. `docs-public` has no host port (only `cloudflared` on the compose `edge` network reaches it), no DB driver and no Spring Security (enforcer rule), serves one page per hostname from a read-only snapshot, and only the files that page lists, looked up by hash. Page bodies are whitelisted ProseMirror JSON, never HTML; link schemes are checked on save and at render; SVG only through `<img>`. Webapps run in `sandbox="allow-scripts"` (no same-origin) and their files carry a `sandbox` CSP; the internal preview uses HMAC-signed paths valid 1 h. ZIP uploads are checked for traversal, symlinks, bombs and file types while reading. |
 
 ### Deployment hardening you must do
 - Publish only `hub-public` and `docs-public` (port 3011, through the `docs` tunnel on the LXC). Never route `hub-internal` or `docs-internal`.
-- Firewall: allow 3010 only from your LAN and Tailscale.
-- Use a Proxmox API token limited to the permissions the buttons need.
+- Firewall: allow 3010 (and `HUB_MEMBER_PORT` if set) only from your LAN and Tailscale. `hub-internal` uses host networking (Wake-on-LAN needs it), so the port is open on every interface of the Pi unless you close it. With `ufw`, for a LAN `192.0.2.0/24`:
+  ```bash
+  sudo ufw default deny incoming
+  sudo ufw allow from 192.0.2.0/24 to any port 3010 proto tcp
+  sudo ufw allow in on tailscale0 to any port 3010 proto tcp
+  sudo ufw allow from 192.0.2.0/24 to any port 22 proto tcp   # keep your own SSH
+  sudo ufw enable
+  ```
+  Note that Docker-published ports bypass `ufw`; this one is not published (host networking), so the rule applies. If you only ever use the dashboard through `tailscale serve`, set `SERVER_ADDRESS=127.0.0.1` in the `hub-internal` environment instead and the app listens on loopback only (Wake-on-LAN still works, the legacy routes are then reachable only through the proxy).
+- Set `LEGACY_API_KEY` in `secrets.env` (and give it to the callers), or list the callers in `HUB_LEGACY_ALLOWED_NETWORKS`. Callers that used `GET /node/...` must switch to `POST`.
+- Use least-privilege tokens:
+  - **Proxmox:** a dedicated user and an API token with privilege separation, holding only a role with `VM.Audit`, `VM.PowerMgmt`, `Sys.Audit` and `Sys.PowerMgmt` (the last only if you use the node shutdown/reboot buttons), granted on `/vms` (or the pool of the guests you declared) and `/nodes`:
+    ```bash
+    pveum role add HubPower -privs "VM.Audit,VM.PowerMgmt,Sys.Audit,Sys.PowerMgmt"
+    pveum user add hub@pve
+    pveum aclmod /vms -user hub@pve -role HubPower
+    pveum aclmod /nodes -user hub@pve -role HubPower
+    pveum user token add hub@pve dashboard --privsep 1
+    pveum aclmod /vms -token 'hub@pve!dashboard' -role HubPower
+    pveum aclmod /nodes -token 'hub@pve!dashboard' -role HubPower
+    ```
+    Widgets that read Proxmox should use a separate read-only (`PVEAuditor`) token in `secrets.env`.
+  - **Cloudflare (Docs):** `Account > Cloudflare Tunnel: Edit` and `Zone > DNS: Edit`, restricted to the one account and zone.
+  - **GitHub (Docs):** a fine-grained token for the one Pages repository only, `Contents: read and write` and `Pages: read`, with an expiry.
+  - **Tunnel:** the `docs` tunnel's own token, never an account-wide credential.
 
 ## API overview
 
@@ -508,16 +581,17 @@ Everything under `/api` (except `/api/auth/*` and legacy routes) needs a session
 | Area | Routes |
 |---|---|
 | Auth | `GET /api/auth/status`, `POST /api/auth/login`, `POST /api/auth/logout` |
-| Dashboard | `GET /api/dashboard`, `GET /api/status`, `POST /api/status/refresh`, SSE stream of status changes |
+| Dashboard | `GET /api/dashboard`, `GET /api/status`, `POST /api/status/refresh`, SSE stream of status changes, `GET /api/status/history?hours=1..720` (uptime %, outages, timeline per light) |
+| Alerts | `GET /api/alerts` (configured?, last 20 messages, never the address), `POST /api/admin/alerts/test` |
 | Widgets | `GET /api/widgets/item/{id}`, `GET /api/widgets/info/{type}` |
 | Actions | `POST /api/actions/{id}/prepare`, `POST /api/actions/{id}/confirm`, `GET /api/actions/tasks/{upid}` |
 | Config | `GET/PUT /api/admin/config`, `POST /api/admin/config/validate`, `GET /api/admin/config/versions`, `POST .../versions/{id}/restore` |
 | Portfolio admin (**on `docs-internal`**, not the hub) | `GET /api/portfolio`, `GET /api/admin/portfolio/schema`, `GET /api/admin/portfolio/config`, generic CRUD `GET/POST/PUT/DELETE /api/admin/portfolio/{resource}[/{id}]`, `.../{id}/skills`, `.../{id}/tags`, `.../{id}/usage`, `POST /api/admin/portfolio/republish`, `GET .../publish-status` |
 | Backups | `GET/POST /api/admin/backups` |
 | Terminal | `GET /api/admin/terminal/config`, `POST /api/admin/terminal/sessions` (step-up, returns a ticket), `GET /api/admin/terminal/audit`, WebSocket `/api/admin/terminal/ws` |
-| Docker | `GET /api/admin/docker/config`, per host `GET .../hosts/{id}/containers`, `.../stats`, `.../networks`, `.../containers/{cid}/logs?tail=`, `.../logs/stream` (SSE), `POST .../containers/{cid}/{start\|stop\|restart\|remove\|update}/prepare`, stacks `GET/POST .../hosts/{id}/stacks`, `GET/PUT .../stacks/{name}`, `GET .../stacks/{name}/versions`, `POST .../stacks/{name}/{deploy\|pull\|stop\|down\|delete}/prepare[?volumes=true]`, `POST .../hosts/{id}/run/prepare`, then `POST /api/admin/docker/confirm` `{token, typed}`; `GET .../jobs/{id}`, `GET .../jobs`, `GET .../audit` |
-| Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`. All amounts are integer paise. |
-| Legacy (open) | `GET /wake/mac/{mac}`, `POST /wake`, `GET/POST /toggle...`, `GET /node/{node}/shutdown`, `GET /node/{node}/reboot` |
+| Docker | `GET /api/admin/docker/config`, per host `GET .../hosts/{id}/containers`, `.../stats`, `.../networks`, `.../containers/{cid}/logs?tail=`, `.../logs/stream` (SSE), `POST .../containers/{cid}/{start\|stop\|restart\|remove\|update}/prepare`, stacks `GET/POST .../hosts/{id}/stacks`, `GET/PUT .../stacks/{name}`, `GET .../stacks/{name}/versions`, `POST .../stacks/{name}/{deploy\|pull\|stop\|down\|delete}/prepare[?volumes=true]`, `POST .../hosts/{id}/run/prepare`, then `POST /api/admin/docker/confirm` `{token, typed, password}` (`password` when the prepare answer has `"stepUp": true`); `GET .../jobs/{id}`, `GET .../jobs`, `GET .../audit` |
+| Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}` (DELETE is a soft delete), `GET .../expenses/{id}/history`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`, `GET .../export.csv?from&to` (one row per entry, one share column per person, formula-safe). All amounts are integer paise. |
+| Legacy (key or allowed address, no login) | `GET /wake/mac/{mac}`, `POST /wake`, `GET/POST /toggle...`, `POST /node/{node}/shutdown`, `POST /node/{node}/reboot` |
 | Public (`hub-public`, on the Docs LXC) | `GET /api/public/portfolio`, `GET /api/public/health` |
 
 ## Repository layout
@@ -543,11 +617,12 @@ homelab-hub/
 
 ## Build and test
 
-Prerequisites: JDK 17, Maven, Node 22+, Python 3, Chromium (for the browser tests).
+Prerequisites: JDK 21, Maven, Node 22+, Python 3, Chromium (for the browser tests).
 
 ```bash
 scripts/build-all.sh     # web unit tests + build, copies both SPAs into the jars, then `mvn verify` (all Java tests)
 scripts/e2e.sh           # starts the stack locally (mock Proxmox, local UDP listener) and runs the browser tests, then the Docs stack and its tests
+scripts/smoke-images.sh  # builds the deploy images and starts them as production does (read-only, dummy secrets), then waits for every healthcheck
 scripts/run-local.sh     # just start the hub (dashboard :3910) for manual testing; stop-local.sh stops it
 scripts/run-local-docs.sh # start Docs :3920, docs-public :3921 and the public portfolio :3911; stop-local-docs.sh stops it
 scripts/check-deploy.sh  # static checks of both compose files (no depends_on, nothing public on the Pi)
@@ -572,10 +647,16 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
 First-time steps: create the password hash (`printf 'pw\n' | java -jar hub-internal/target/*.jar hash-password`), copy
-`deploy/.env.example` to `deploy/.env`, pin the Proxmox certificate
+`deploy/.env.example` to `deploy/.env`, create the token file
+(`install -d -m 700 deploy/secrets && install -m 400 -o 10001 -g 10001 /dev/null deploy/secrets/proxmox_api_token`, then write the
+token into it; an empty file means no Proxmox), pin the Proxmox certificate
 (`java -jar hub-internal.jar fingerprint <host>:8006`, and compare it with the Proxmox UI before trusting it), create
-`$HUB_DATA/hub/secrets.env`, and download icons with `tools/fetch-icons`. The portfolio is set up on the Docs LXC: `docs-internal.jar import` (from the
+`$HUB_DATA/hub/secrets.env` (`chmod 600`, `chown 10001:10001`), and download icons with `tools/fetch-icons`. The portfolio is set up on the Docs LXC: `docs-internal.jar import` (from the
 old Postgres export) or `migrate-portfolio --from <hub backup>` (from an existing hub, see `docs/docs-setup-guide.md`).
+
+**Upgrading from a version that kept `PROXMOX_API_TOKEN` in `deploy/.env`:** create `deploy/secrets/proxmox_api_token` as above,
+move the token into it and delete the line from `.env` (setting both is a start-up error). `secrets.env` must be `chmod 600`
+or it is not loaded. Callers of the legacy routes need `LEGACY_API_KEY` or `HUB_LEGACY_ALLOWED_NETWORKS` (see *Security*).
 
 Command-line tools built into the hub jar: `hash-password`, `fingerprint`, `validate-config`, `terminal-hostkey` (`import` now only points to Docs). Built into the Docs jar: `hash-password`, `import`, `migrate-portfolio`.
 
@@ -628,14 +709,14 @@ cat /tmp/hub_docker_ed25519.pub   # copy this line for the hosts below, then: sh
 sudo adduser --disabled-password --gecos "" --shell /bin/bash hubdocker
 sudo usermod -aG docker hubdocker
 sudo install -d -m 700 -o hubdocker -g hubdocker /home/hubdocker/.ssh
-echo 'from="192.168.1.2",restrict,pty ssh-ed25519 AAAA...the line copied above...' \
+echo 'from="198.51.100.2",restrict,pty ssh-ed25519 AAAA...the line copied above...' \
   | sudo tee /home/hubdocker/.ssh/authorized_keys >/dev/null
 sudo chown hubdocker:hubdocker /home/hubdocker/.ssh/authorized_keys && sudo chmod 600 /home/hubdocker/.ssh/authorized_keys
 docker compose version            # Compose v2 (the plugin) is needed for stacks and Update
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub   # the host key fingerprint to pin
 
 # Back on the Pi: must print the SAME fingerprint as above
-docker exec hub-internal java -jar /app/hub-internal.jar terminal-hostkey 192.168.1.50:22
+docker exec hub-internal java -jar /app/hub-internal.jar terminal-hostkey 198.51.100.50:22
 # Then add the host to `dockerHosts:` (see Configuration) in the Config page, set HUB_DOCKER_ENABLED=true in deploy/.env,
 # and restart hub-internal (new hosts later only need the YAML entry).
 ```
@@ -675,17 +756,43 @@ dashboard-icons and Material Design Icons repositories. A missing icon shows a l
 
 ## Operations
 
-- **Backup:** copy `$HUB_DATA/hub` (the nightly `backups/*.db` files are consistent SQLite copies). Restore: stop, place a backup as `hub.db`, start. Dashboard YAML versions can be restored from the Config page.
+- **Backups:** every night (and on *Back up now*) the hub writes `backups/hub-<time>.db` and Docs writes `backups/docs-<time>/`
+  (`docs.db` plus `blobs/`, hard-linked, so unchanged files take no extra space). Each copy is made with `VACUUM INTO` and must pass
+  `PRAGMA integrity_check`, or it is deleted and the failure logged. The newest 14 are kept (`hub.backup.keep`, `docs.backup.keep`).
+  `secrets.env` and `ssh/` are not in these copies; keep them in your password manager or include them in the off-box job.
+- **Off the box, encrypted:** set `HUB_BACKUP_OFFBOX_COMMAND` / `DOCS_BACKUP_OFFBOX_COMMAND` to a shell command that runs after each
+  backup, in the background, with the backup's path in `$BACKUP_PATH` (also `$BACKUP_NAME`, `$BACKUP_DIR`); it is killed after
+  `HUB_BACKUP_OFFBOX_TIMEOUT` (default `PT1H`) and a failure is logged. Nothing is bundled: mount a static `restic` or `rclone` binary
+  read-only into the container, or leave the hook empty and run the same tool from the host's cron on `$HUB_DATA/hub/backups`.
+  Example with restic to the Proxmox Backup Server host over SFTP (restic encrypts everything; the password comes from a file):
+  `HUB_BACKUP_OFFBOX_COMMAND='RESTIC_PASSWORD_FILE=/run/secrets/restic_password restic --no-cache -r sftp:backup@pbs.example.lan:/srv/restic/hub backup "$BACKUP_PATH"'`.
+  With rclone, use a `crypt` remote: `rclone copy "$BACKUP_PATH" hubcrypt:hub/"$BACKUP_NAME"`.
+- **Restore:** `scripts/restore-backup.sh hub hub-<time>.db` (or `docs docs-<time>`) stops the container, checks the backup
+  (`integrity_check`), keeps the current database as `hub.db.before-restore-<time>`, copies the backup in, checks it again and starts the
+  container. Docs also gets back any blob its `blobs/` folder lost. For an off-box copy, restore it into the `backups/` folder first
+  (`restic restore latest --target ...`). Without Docker: `--local --jar <app jar> --data <data dir>`. Dashboard YAML versions can also be
+  restored from the Config page.
 - **Updates:** rebuild and redeploy. Watchtower is deliberately excluded (label `com.centurylinklabs.watchtower.enable=false`) because the images are built locally and exist in no registry.
 - **Memory limits:** some Raspberry Pi kernels have no memory cgroup, so container `mem_limit` does nothing there. The JVM heap is therefore set explicitly (`-Xmx`).
-- **Logs:** `docker logs hub-internal`. The audit log is in the database (`audit_log`).
+- **Logs:** `docker logs hub-internal`. Every app logs one JSON object per line in Elastic Common Schema (`ecs`), ready for Loki,
+  Elasticsearch or `jq`; set `HUB_LOG_FORMAT=` / `DOCS_LOG_FORMAT=` (empty) for plain text, as the `run-local` scripts do. Each request
+  gets an id: the caller's `X-Request-Id` when it is a plain token of at most 64 characters, otherwise a new UUID. It is sent back in
+  `X-Request-Id` and is the `request.id` field of every log line written while the request ran. The audit log is in the database (`audit_log`).
+- **Metrics:** `hub-internal` and `docs-internal` serve Prometheus metrics at `/actuator/prometheus`, for the signed-in admin only
+  (refused when `HUB_AUTH_MODE=none`, and for members). Besides the JVM, HTTP and pool metrics: `homelab_login_attempts_total{kind=admin|member,result=ok|failed|denied}`,
+  `homelab_upstream_latency_seconds{source=status|widget,kind,outcome}`, `homelab_ssh_duration_seconds{op=command|job|step,outcome}`,
+  and on Docs `homelab_publish_duration_seconds`, `homelab_publish_waiting`, `homelab_publish_stale` and `homelab_publish_pending{target=github}`.
+  A scraper has to send the admin session cookie; if that does not suit you, keep the endpoint for ad hoc checks (`curl -b`).
+- **Error bodies:** every JSON error keeps `error` (a stable code), `message` (a sentence) and extras such as `retryAfterSeconds`, and
+  also carries the RFC 9457 fields `type` (`urn:homelab-hub:problem:<error>`), `title`, `status` and `detail`, as `application/problem+json`.
+  Unexpected errors answer 500 `internal` and say nothing about the cause; the log has it. The legacy wol-server routes keep their own bodies.
 - **Public site stale?** Docs shows *Portfolio out of date* in its top bar; in the portfolio editor a *Retry publishing* button appears if publishing failed (it also retries by itself every 30 s).
 - **Stop Docs but keep the portfolio online:** `docker compose -f deploy/docs/docker-compose.yml stop docs-internal docs-public` (start again with `start`). `hub-public`
   and `cloudflared` keep serving the last snapshot. Stopping the **whole LXC** takes the portfolio offline, and never affects the Pi.
 
 ## Measured on a Raspberry Pi 4
 
-Single sample on a Pi 4 (8 GB), JDK 17 in Docker, a few minutes of use. Not a long-run or leak test.
+Single sample on a Pi 4 (8 GB), JDK 17 in Docker (before the move to Java 21), a few minutes of use. Not a long-run or leak test.
 
 | | `hub-internal` | `hub-public` (measured on the Pi, before it moved to the LXC) |
 |---|---|---|
@@ -756,8 +863,9 @@ load files from their own bundle (and `fetch` them), plus the CDNs ticked on the
 and migrates the real portfolio export when `.scratch/export-out/` has it) and runs the Docs and portfolio browser tests, including stopping and
 starting `docs-internal` while both public sites keep answering; in the browser, `*.example.test` resolves to 127.0.0.1 so public pages are visited by hostname.
 
-**Backups.** `docs-internal` backs up `docs.db` nightly (`VACUUM INTO`, 14 kept) into `DOCS_DATA/internal/backups`. The
-`blobs/` folder (images, attachments, app files) is **not** in that copy: include `DOCS_DATA` in the Proxmox backup of the LXC.
+**Backups.** `docs-internal` backs up nightly into `DOCS_DATA/internal/backups/docs-<time>/`: a checked copy of `docs.db` and the
+`blobs/` folder (images, attachments, app files) as hard links, 14 kept. See *Operations* for the off-box hook and the restore script;
+the Proxmox backup of the LXC is still a good second copy.
 
 ## Known limitations and what is not verified
 
@@ -765,7 +873,7 @@ starting `docs-internal` while both public sites keep answering; in the browser,
   updated but were not re-run, and the portfolio flows in `docs.e2e.mjs` still assume the single-page layout in places.
   Run `scripts/e2e.sh` and fix what it reports before relying on them.
 
-- **Legacy routes are open by design** (no login), so anyone on your LAN can call `/toggle/...`. Cross-site requests from a browser are refused, and every call is audited and locked per target.
+- **Legacy routes have no login.** Without `LEGACY_API_KEY` or `HUB_LEGACY_ALLOWED_NETWORKS` anyone on a private network that reaches port 3010 can call them (a warning says so at startup). Cross-site requests from a browser are refused, `/toggle` only reaches declared guests, and every call is audited and locked per target.
 - Over plain HTTP on the LAN the session cookie cannot be `Secure`. Serving the dashboard through Tailscale HTTPS (`tailscale serve`) and setting `HUB_SECURE_COOKIES=true` fixes that (see *Install on a phone*).
 - The login lockout includes a global cap: someone on the LAN can lock you out for up to 10 minutes by failing logins.
 - No request rate limit on power routes beyond the per-target lock.

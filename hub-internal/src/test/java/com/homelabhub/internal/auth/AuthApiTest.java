@@ -81,7 +81,7 @@ class AuthApiTest {
     void protectedEndpointsAnswer401JsonNotARedirect() throws Exception {
         HttpResponse<String> r = call("GET", "/api/me", null, false);
         assertThat(r.statusCode()).isEqualTo(401);
-        assertThat(r.body()).isEqualTo("{\"error\":\"unauthenticated\"}");
+        assertThat(r.body()).startsWith("{\"error\":\"unauthenticated\",").contains("\"type\":\"urn:homelab-hub:problem:unauthenticated\"");
         assertThat(r.headers().firstValue("Location")).isEmpty();
     }
 
@@ -89,7 +89,7 @@ class AuthApiTest {
     void aWrongPasswordIsRefusedAndCreatesNoSession() throws Exception {
         HttpResponse<String> r = login("nope");
         assertThat(r.statusCode()).isEqualTo(401);
-        assertThat(r.body()).isEqualTo("{\"error\":\"invalid_credentials\"}");
+        assertThat(r.body()).startsWith("{\"error\":\"invalid_credentials\",").contains("\"type\":\"urn:homelab-hub:problem:invalid_credentials\"");
         assertThat(setCookies(r)).noneMatch(c -> c.startsWith("HUBSESSION="));
     }
 

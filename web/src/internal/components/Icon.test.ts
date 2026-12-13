@@ -13,7 +13,8 @@ describe("iconSource", () => {
     expect(iconSource("mdi-home-assistant")).toEqual({ kind: "mask", src: "/images/icons/mdi-home-assistant.svg" });
   });
   it("refuses names that could escape the folder", () => {
-    for (const bad of ["../x.png", "a/b.svg", "a b", ".hidden", "x?y=1", ""]) expect(iconSource(bad)).toEqual({ kind: "none" });
+    for (const bad of ["../x.png", "a/b.svg", "a b", ".hidden", "x?y=1", ""])
+      expect(iconSource(bad)).toEqual({ kind: "none" });
     expect(iconSource(null)).toEqual({ kind: "none" });
   });
 });

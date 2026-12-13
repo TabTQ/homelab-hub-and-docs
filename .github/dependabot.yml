@@ -1,0 +1,28 @@
+# Weekly dependency updates. Minor and patch bumps are grouped into one PR per ecosystem; majors come one by one.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      maven-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+
+  # Base images are pinned by digest; Dependabot moves the tag and the digest together.
+  - package-ecosystem: docker
+    directories: [/deploy, /deploy/docs]
+    schedule: { interval: weekly }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]

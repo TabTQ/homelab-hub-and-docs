@@ -18,10 +18,21 @@ public final class TestSupport {
         }
     }
 
+    /** Writes a secrets.env the way the deploy docs say (mode 600): SecretStore refuses a file others can read. */
+    public static Path writeSecrets(Path file, String content) {
+        try {
+            Files.writeString(file, content);
+            Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            return file;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public static void useTempDatabase(DynamicPropertyRegistry r, Path dir) {
         r.add("HUB_DATA_DIR", dir::toString);
         r.add("hub.config.poll-millis", () -> 1000);
         r.add("spring.datasource.url", () -> "jdbc:sqlite:" + dir.resolve("hub.db")
-                + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL");
+                + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE");
     }
 }

@@ -1,0 +1,738 @@
+/* Fjord design tokens and component primitives (approved mockups, docs/design-history). Imported first by styles.css,
+   so page rules there win where a class name is shared. Dark is the bare :root; light overrides after.
+   Contrast (WCAG): text tokens are at least 4.5:1 on --bg, --panel and --panel2 in both themes; --field-border is at
+   least 3:1 on --panel (form controls). --line is for dividers and card edges only, never a control's only edge. */
+:root {
+  --bg: #0b1215;
+  --panel: #111b1f;
+  --panel2: #172429;
+  --line: #223338;
+  --field-border: #507177;
+  --ink: #e7efed;
+  --muted: #9aaba8;
+  --accent: #4fd1b8;
+  --accent-ink: #04201b;
+  --accent-soft: rgba(79, 209, 184, 0.13);
+  --ember: #f08a4b;
+  --gold: #c9a45c;
+  --ok: #6fd08c;
+  --warn: #f2c14e;
+  --bad: #f2726b;
+  /* Text on a --bad fill: white is only 2.8:1 on the dark theme's light red. */
+  --bad-ink: #1f0806;
+  --bad-soft: rgba(242, 114, 107, 0.14);
+  --warn-soft: rgba(242, 193, 78, 0.14);
+  --ok-soft: rgba(111, 208, 140, 0.14);
+  --off: #6b7f7c;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(2, 8, 10, 0.62);
+  /* Code and logs stay dark in both themes. */
+  --code-bg: #071012;
+  --code-ink: #cfe3df;
+  --code-muted: #6f8a86;
+  --code-line: #1a2a2e;
+
+  /* Older names, kept so every page rule reads the new palette. */
+  --surface: var(--panel);
+  --surface2: var(--panel2);
+  --bg2: var(--bg);
+  --accent-deep: var(--accent);
+  --stone: var(--muted);
+  --t-grey: var(--muted);
+  --t-bronze: var(--ember);
+  --t-steel: #7aa7ff;
+  --t-gold: var(--gold);
+  --b-raven: var(--warn);
+  --b-bear: var(--bad);
+  --b-wolf: #7aa7ff;
+  --glow: 0 0 0 3px var(--accent-soft);
+
+  --r-card: 18px;
+  --r-tile: 14px;
+  --r-btn: 12px;
+  --r-sm: 10px;
+  --radius: var(--r-btn);
+  --radius-lg: var(--r-card);
+
+  --f-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --stick: 100px;
+  --panelw: clamp(320px, 22vw, 400px);
+  --side-w: 240px;
+  --rail-w: 76px;
+  --tabbar-h: 64px;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f3f5f4;
+  --panel: #ffffff;
+  --panel2: #f0f4f3;
+  --line: #e1e8e6;
+  --field-border: #8f8676;
+  --ink: #13201e;
+  --muted: #55635f;
+  --accent: #04695d;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(4, 105, 93, 0.09);
+  --ember: #ab4c17;
+  --gold: #7a5c1f;
+  --ok: #1f7a3a;
+  --warn: #8a5a00;
+  --bad: #b4302a;
+  --bad-ink: #ffffff;
+  --bad-soft: rgba(180, 48, 42, 0.1);
+  --warn-soft: rgba(138, 90, 0, 0.1);
+  --ok-soft: rgba(31, 122, 58, 0.1);
+  --off: #7d8985;
+  --shadow: 0 1px 2px rgba(16, 32, 30, 0.06), 0 8px 24px rgba(16, 32, 30, 0.06);
+  --shadow-pop: 0 24px 60px rgba(16, 32, 30, 0.18);
+  --scrim: rgba(16, 32, 30, 0.38);
+  --t-steel: #2f5fb0;
+  --b-wolf: #2f5fb0;
+  color-scheme: light;
+}
+
+/* ---- type ---- */
+.display {
+  font: 600 clamp(1.75rem, 1.3rem + 1.2vw, 2.15rem) / 1.15 var(--f-display);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin: 0;
+  text-wrap: balance;
+}
+.num {
+  font-family: var(--f-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  margin: 18px 0 12px;
+}
+.rule::before,
+.rule::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+.rule i {
+  display: none;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  font: 500 12px var(--f-body);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--panel2);
+  color: var(--muted);
+}
+.count {
+  font: 500 12px var(--f-body);
+  color: var(--muted);
+}
+
+/* ---- menu chrome (portfolio and public docs top bars) ---- */
+.vh-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 12px clamp(16px, 3vw, 48px);
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.vh-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 16px var(--f-display);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.vh-brand svg {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+  flex: none;
+}
+.vh-tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.vh-tabs a {
+  font: 500 14px var(--f-body);
+  color: var(--muted);
+  text-decoration: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: var(--r-btn);
+  white-space: nowrap;
+}
+.vh-tabs a:hover {
+  color: var(--ink);
+  background: var(--panel2);
+}
+.vh-tabs a[aria-current="page"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.key,
+.vh-tabs .key,
+.hint .key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel2);
+  font: 500 11px var(--f-mono);
+  color: var(--muted);
+}
+.vh-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.vh-main {
+  flex: 1;
+  padding: 24px clamp(16px, 3vw, 48px) 28px;
+  position: relative;
+}
+.vh-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  align-items: center;
+  padding: 12px clamp(16px, 3vw, 48px) 16px;
+  font-size: 13px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.vh-hints .grow {
+  flex: 1;
+}
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+}
+.hint.dim {
+  color: var(--muted);
+}
+@media (max-width: 820px) {
+  .vh-top {
+    grid-template-columns: 1fr auto;
+  }
+  .vh-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+}
+.vh-actions .state {
+  white-space: nowrap;
+}
+@media (max-width: 1150px) {
+  .vh-actions .state {
+    display: none;
+  }
+}
+
+/* ---- controls ---- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 500;
+  background: transparent;
+}
+.chip.on {
+  border-color: transparent;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+/* Status markers: round dots (the old diamond "gem" class keeps working). */
+.gem,
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--off);
+  display: inline-block;
+  flex: none;
+}
+.gem.up,
+.dot.up {
+  background: var(--ok);
+}
+.gem.warn,
+.dot.degraded,
+.dot.warn {
+  background: var(--warn);
+}
+.gem.down,
+.dot.down {
+  background: var(--bad);
+}
+.gem.unknown,
+.dot.unknown {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--off);
+}
+/* A pill with a dot: state labels on tiles, containers and machines. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--panel2);
+  color: var(--muted);
+  font: 500 12px var(--f-body);
+  white-space: nowrap;
+}
+.pill.up {
+  color: var(--ok);
+}
+.pill.down,
+.pill.bad {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+.pill.warn,
+.pill.degraded {
+  color: var(--warn);
+}
+.pill.live,
+.pill.accent {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.state {
+  font: 500 12.5px var(--f-body);
+  color: var(--muted);
+}
+.state.up {
+  color: var(--ok);
+}
+.state.warn,
+.state.degraded {
+  color: var(--warn);
+}
+.state.down {
+  color: var(--bad);
+}
+
+/* ---- card (the old stone .panel) ---- */
+.panel {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  padding: 18px;
+}
+.panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.panel > header h3,
+.panel > header h2 {
+  font: 600 16px/1.3 var(--f-display);
+  margin: 0;
+}
+
+/* ---- stat rows and segmented bar ---- */
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+  margin: 0;
+}
+.stats > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.stats dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.stats dd {
+  margin: 0;
+  font: 600 1.05rem var(--f-display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.stats.one {
+  grid-template-columns: 1fr;
+}
+.seg {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.seg i {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel2);
+}
+.seg i.f {
+  background: var(--ink);
+}
+.seg.accent i.f {
+  background: var(--accent);
+}
+.seg.warn i.f {
+  background: var(--warn);
+}
+.seg.bad i.f {
+  background: var(--bad);
+}
+/* A plain meter: one rounded track and a fill. */
+.meter {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel2);
+  overflow: hidden;
+}
+.meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.meter.warn > i {
+  background: var(--warn);
+}
+.meter.bad > i {
+  background: var(--bad);
+}
+.meter.ember > i {
+  background: var(--ember);
+}
+
+/* ---- item card (portfolio quests and gear) ---- */
+.card {
+  --tier: var(--muted);
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.card.bronze {
+  --tier: var(--ember);
+}
+.card.steel {
+  --tier: var(--t-steel);
+}
+.card.gold {
+  --tier: var(--gold);
+}
+.card-head {
+  padding: 18px 16px 12px;
+  text-align: left;
+  background: color-mix(in srgb, var(--tier) 10%, var(--panel));
+  border-bottom: 1px solid var(--line);
+}
+.card-head h3 {
+  font: 600 1.1rem/1.3 var(--f-display);
+}
+.card > .card-head {
+  box-sizing: border-box;
+}
+.card .card-head h3 {
+  padding: 0;
+  margin: 0;
+  text-indent: 0;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.card .card-head p {
+  padding: 0;
+  text-indent: 0;
+}
+.card-head p {
+  margin: 2px 0 0;
+  font: 400 0.9rem var(--f-body);
+  color: var(--muted);
+}
+/* The emblem is a rounded initials bubble at the top of the card head. */
+.emblem {
+  position: static;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tier) 16%, transparent);
+  display: grid;
+  place-items: center;
+}
+.emblem > * {
+  font: 600 14px var(--f-display);
+  color: var(--tier);
+}
+.card-body {
+  padding: 12px 16px 14px;
+  display: grid;
+  gap: 12px;
+  flex: 1;
+  align-content: start;
+}
+.perk {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13.5px;
+}
+.perk i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--tier);
+}
+.card-foot {
+  display: flex;
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+/* ---- gear slot (portfolio) ---- */
+.slot {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel2);
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  text-align: center;
+  font: 600 11px/1.15 var(--f-body);
+  padding: 6px;
+}
+.slot:hover,
+.slot:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.slot .pips {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  gap: 3px;
+}
+.slot .pips i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+  display: block;
+}
+.slot-label {
+  font: 500 12.5px var(--f-body);
+  color: var(--muted);
+  text-align: center;
+  margin-top: 6px;
+}
+
+/* ---- big counter (right of a page title) ---- */
+.power {
+  text-align: right;
+  position: relative;
+}
+.power .eyebrow {
+  font: 500 12.5px var(--f-body);
+  color: var(--muted);
+}
+.power .num {
+  font: 600 2rem/1.1 var(--f-display);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* ---- banner link (portfolio hero) ----
+   The shell message box in styles.css is also called .banner, so this one is a link or has the .hang class. */
+a.banner,
+.banner.hang {
+  width: 96px;
+  padding: 14px 8px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  margin: 0;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 600 12px var(--f-body);
+  text-decoration: none;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+a.banner:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+a.banner svg,
+.banner.hang svg {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+}
+
+/* ---- list rows (quest log, tree, containers) ---- */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.rows > li > a,
+.rows > li > button,
+.rows > li > .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  text-decoration: none;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: transparent;
+}
+.rows > li > a:hover,
+.rows > li > button:hover {
+  background: var(--panel2);
+}
+.rows [aria-current="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rows .t {
+  flex: 1;
+  min-width: 0;
+}
+.rows .t b {
+  display: block;
+  font: 500 14px var(--f-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rows .t span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- layout helpers ---- */
+.grid {
+  display: grid;
+  gap: 16px;
+}
+.cols-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.cols-3 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.cols-4 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}
+.screen-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+.screen-title .sub,
+.screen-title p {
+  margin: 4px 0 0;
+}
+.screen-title h1 {
+  margin: 2px 0 0;
+  font: 600 clamp(1.6rem, 2.4vw, 1.9rem) / 1.15 var(--f-display);
+  letter-spacing: -0.01em;
+}
+.note {
+  border: 1.5px dashed var(--field-border);
+  border-radius: var(--r-tile);
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 18px;
+}
+.note b {
+  color: var(--ink);
+  font-weight: 600;
+}

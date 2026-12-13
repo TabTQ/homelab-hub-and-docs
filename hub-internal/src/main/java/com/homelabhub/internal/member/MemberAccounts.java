@@ -96,9 +96,9 @@ public class MemberAccounts {
         return find(p.personId()).filter(a -> a.active() && stamp(a.passwordHash()).equals(p.stamp()));
     }
 
-    /** Who created an expense (NULL = the admin or a generated entry); empty when there is no such expense. */
+    /** Who created an expense (NULL = the admin or a generated entry); empty when there is no such expense or it was deleted. */
     Optional<Long> creatorOf(long expenseId) {
-        return jdbc.sql("SELECT created_by FROM budget_expenses WHERE id = ?").param(expenseId)
+        return jdbc.sql("SELECT created_by FROM budget_expenses WHERE id = ? AND deleted_at IS NULL").param(expenseId)
                 .query((rs, n) -> rs.getObject(1) == null ? -1L : rs.getLong(1)).optional();
     }
 

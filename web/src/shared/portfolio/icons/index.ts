@@ -1,5 +1,13 @@
 import { ICONS } from "./registry";
-import { GROUP_RULES, MISC_RULES, PROJECT_TITLE_RULES, PROJECT_TYPE_RULES, SKILL_RULES, norm, type Rule } from "./rules";
+import {
+  GROUP_RULES,
+  MISC_RULES,
+  PROJECT_TITLE_RULES,
+  PROJECT_TYPE_RULES,
+  SKILL_RULES,
+  norm,
+  type Rule,
+} from "./rules";
 
 export { VhIcon } from "./VhIcon";
 export { ICONS } from "./registry";
@@ -10,7 +18,8 @@ export const ICON_KEYS: readonly string[] = Object.keys(ICONS);
 /** The icon used when nothing matches. */
 export const FALLBACK_ICON = "diamond";
 
-export const isIconKey = (key: unknown): key is string => typeof key === "string" && Object.prototype.hasOwnProperty.call(ICONS, key);
+export const isIconKey = (key: unknown): key is string =>
+  typeof key === "string" && Object.prototype.hasOwnProperty.call(ICONS, key);
 /** Human label for a key (the key itself when unknown). */
 export const iconLabel = (key: string): string => (isIconKey(key) ? ICONS[key].l : key);
 

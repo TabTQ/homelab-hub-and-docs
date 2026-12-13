@@ -32,8 +32,11 @@ class DocsSecurityConfig {
             + "frame-ancestors 'none'";
 
     @Bean
-    LoginAudit loginAudit(DocsAudit audit) {
-        return (result, detail, ip, userAgent) -> audit.record("login", "password", result.name(), detail, ip, userAgent);
+    LoginAudit loginAudit(DocsAudit audit, io.micrometer.core.instrument.MeterRegistry meters) {
+        return (result, detail, ip, userAgent) -> {
+            meters.counter("homelab.login.attempts", "kind", "admin", "result", result.name()).increment();
+            audit.record("login", "password", result.name(), detail, ip, userAgent);
+        };
     }
 
     @Bean

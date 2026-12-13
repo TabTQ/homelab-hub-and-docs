@@ -43,7 +43,7 @@ public final class ImportCli {
         }
         try {
             Files.createDirectories(Path.of(dataDir));
-            String url = "jdbc:sqlite:" + Path.of(dataDir, "docs.db") + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL";
+            String url = "jdbc:sqlite:" + Path.of(dataDir, "docs.db") + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE";
             SingleConnectionDataSource ds = new SingleConnectionDataSource(url, true);
             ds.setSuppressClose(true);
             Flyway.configure().dataSource(ds).load().migrate();

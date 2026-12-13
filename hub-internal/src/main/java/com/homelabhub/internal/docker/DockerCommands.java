@@ -149,6 +149,11 @@ final class DockerCommands {
                 + d + "/" + ENV_FILE + "; else rm -f " + d + "/" + COMPOSE_FILE + ".new " + d + "/" + ENV_FILE + ".new; exit 3; fi";
     }
 
+    /** Compose's normalised view of the stack (after .env interpolation), checked for host access before deploy and pull. */
+    static String stackConfigJson(String name) {
+        return stackCompose(name) + " config --format json";
+    }
+
     static String readStackFile(String name, String file) {
         if (!file.equals(COMPOSE_FILE) && !file.equals(ENV_FILE)) {
             throw new IllegalArgumentException(file);
@@ -222,9 +227,16 @@ final class DockerCommands {
     /** The checked command and the env-file text for its stdin (null when there is no environment). */
     record Run(String command, String display, byte[] stdin, List<String> warnings) {}
 
-    static final List<String> RISKY_MOUNTS = List.of("/", "/etc", "/root", "/var/run/docker.sock", "/run/docker.sock", "/boot", "/proc", "/sys");
-
+    /** The form without the host's opt-in: risky mounts are refused. */
     static Run run(RunSpec s) {
+        return run(s, false);
+    }
+
+    /**
+     * @param allowHostAccess the host's {@code allowHostAccess} in dashboard.yaml; without it a mount that gives the
+     *                        container the run of the host (see {@link HostAccess}) is refused, with it it is a warning
+     */
+    static Run run(RunSpec s, boolean allowHostAccess) {
         if (s == null) {
             throw DockerException.bad("Nothing to run.");
         }
@@ -264,9 +276,12 @@ final class DockerCommands {
             String dst = v.target() == null ? "" : v.target().strip();
             if (src.startsWith("/")) {
                 absPath(src, "host path");
-                String norm = src.length() > 1 && src.endsWith("/") ? src.substring(0, src.length() - 1) : src;
-                if (RISKY_MOUNTS.contains(norm)) {
-                    warnings.add("Mounts " + norm + " from the host: the container gets wide access to the host.");
+                String why = HostAccess.riskyMount(src, v.readOnly());
+                if (why != null && !allowHostAccess) {
+                    throw hostAccessRefused("This container " + why + ".");
+                }
+                if (why != null) {
+                    warnings.add("This container " + why + ": it gets wide access to the host.");
                 }
             } else if (!VOLUME_NAME.matcher(src).matches()) {
                 throw DockerException.bad("A volume source is an absolute host path or a volume name, not '" + clip(src) + "'.");
@@ -307,6 +322,11 @@ final class DockerCommands {
         }
         return new Run(command, display, envFile.length() == 0 ? null : envFile.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 List.copyOf(warnings));
+    }
+
+    static DockerException hostAccessRefused(String finding) {
+        return new DockerException(org.springframework.http.HttpStatus.FORBIDDEN, "host_access", finding + " That gives it control of the "
+                + "host, so the hub refuses it unless the host has 'allowHostAccess: true' in dashboard.yaml.");
     }
 
     private static <T> List<T> rows(List<T> list, String what) {

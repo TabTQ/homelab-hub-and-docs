@@ -7,6 +7,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
@@ -48,6 +52,9 @@ final class SshExec {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         ByteArrayOutputStream e = new ByteArrayOutputStream();
         boolean truncated = false;
+        // One decoder per stream, so a UTF-8 character split across two reads is not turned into two replacement marks.
+        Utf8Chunks outText = new Utf8Chunks();
+        Utf8Chunks errText = new Utf8Chunks();
         long deadline = System.currentTimeMillis() + timeoutMillis;
         try {
             ch.connect((int) Math.min(timeoutMillis, 15_000));
@@ -72,7 +79,7 @@ final class SshExec {
                         o.write(buf, 0, n);
                     }
                     if (onOutput != null) {
-                        onOutput.accept(new String(buf, 0, n, StandardCharsets.UTF_8));
+                        emit(onOutput, outText.decode(buf, n));
                     }
                 }
                 while (err.available() > 0) {
@@ -85,7 +92,7 @@ final class SshExec {
                         e.write(buf, 0, n);
                     }
                     if (onOutput != null) {
-                        onOutput.accept(new String(buf, 0, n, StandardCharsets.UTF_8));
+                        emit(onOutput, errText.decode(buf, n));
                     }
                 }
                 if (ch.isClosed() && out.available() == 0 && err.available() == 0) {
@@ -103,9 +110,44 @@ final class SshExec {
                     }
                 }
             }
+            if (onOutput != null) {
+                emit(onOutput, outText.finish());
+                emit(onOutput, errText.finish());
+            }
             return new Result(ch.getExitStatus(), o.toString(StandardCharsets.UTF_8), e.toString(StandardCharsets.UTF_8), truncated);
         } finally {
             ch.disconnect();
+        }
+    }
+
+    private static void emit(Consumer<String> onOutput, String text) {
+        if (!text.isEmpty()) {
+            onOutput.accept(text);
+        }
+    }
+
+    /** Decodes a byte stream that arrives in chunks; bytes of an unfinished character wait for the next chunk. */
+    static final class Utf8Chunks {
+        private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE).onUnmappableCharacter(CodingErrorAction.REPLACE);
+        private ByteBuffer pending = ByteBuffer.allocate(0);
+
+        String decode(byte[] buf, int n) {
+            ByteBuffer in = ByteBuffer.allocate(pending.remaining() + n);
+            in.put(pending).put(buf, 0, n).flip();
+            CharBuffer out = CharBuffer.allocate(in.remaining() + 1);
+            decoder.decode(in, out, false);
+            pending = in.slice();
+            return out.flip().toString();
+        }
+
+        String finish() {
+            CharBuffer out = CharBuffer.allocate(pending.remaining() + 2);
+            decoder.decode(pending, out, true);
+            decoder.flush(out);
+            pending = ByteBuffer.allocate(0);
+            decoder.reset();
+            return out.flip().toString();
         }
     }
 }

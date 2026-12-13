@@ -1,10 +1,10 @@
 package com.homelabhub.docs;
 
+import com.homelabhub.common.webapp.BundlePolicy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,8 +15,7 @@ import java.util.Map;
 public final class WebappSettings {
 
     /** The CDNs a webapp may be allowed to load scripts, styles, fonts and images from. */
-    public static final Map<String, String> CDNS = new LinkedHashMap<>(Map.of(
-            "cdnjs", "https://cdnjs.cloudflare.com", "jsdelivr", "https://cdn.jsdelivr.net", "unpkg", "https://unpkg.com"));
+    public static final Map<String, String> CDNS = BundlePolicy.CDNS;
 
     private static final JsonNodeFactory F = JsonNodeFactory.instance;
 
@@ -68,15 +67,7 @@ public final class WebappSettings {
 
     /** The bundle files' CSP (D10): a sandbox even when a file is opened directly, and only the allowed CDNs. */
     public static String bundleCsp(JsonNode settings, String frameAncestors) {
-        StringBuilder src = new StringBuilder("'self'");
-        for (JsonNode c : settings == null ? F.arrayNode() : settings.path("cdns")) {
-            String origin = CDNS.get(c.asText());
-            if (origin != null) {
-                src.append(' ').append(origin);
-            }
-        }
-        return "sandbox allow-scripts; default-src " + src + " data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; "
-                + "frame-ancestors " + frameAncestors + "; base-uri 'self'; form-action 'none'";
+        return BundlePolicy.csp(settings, frameAncestors);
     }
 
     private static boolean contains(ArrayNode a, String s) {

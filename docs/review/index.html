@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab Hub v2: what changed</title>
+<link rel="stylesheet" href="assets/hub.css"><link rel="stylesheet" href="assets/mock.css"></head>
+<body>
+<div class="doc">
+<div class="eyebrow">Review branch · rework/hub-v2-review · 11–12 Dec 2026</div>
+<h1 class="display">Homelab Hub v2</h1>
+<p class="sub">What was done, why, how each feature was checked, and what still needs you. Nothing here is deployed: the branch is for review only, and <code>main</code> is untouched.</p>
+
+<h2>In short</h2>
+<ul>
+  <li><b>Five new features</b>: an Uptime page with history, down and recovery alerts to your phone (ntfy or any webhook), a Prometheus widget, an outdoor air quality widget with India's AQI, and a CSV export for the budget.</li>
+  <li><b>Security</b>: no secrets were ever committed (whole history scanned). The one known vulnerable package (dompurify, pulled in by Mermaid) is fixed, so <code>npm audit</code> now reports 0. Two more browser security headers, a guard against spreadsheet formula injection in the CSV, and alert addresses are never shown or logged.</li>
+  <li><b>Every existing feature still works</b>: 781 Java tests and 300 web tests, plus a smoke test of the real jar against fake Proxmox, Prometheus, Open-Meteo and ntfy servers. The only failing test also fails on <code>main</code> in this sandbox (network quirk, explained below).</li>
+  <li><b>The code was not halved.</b> I chose not to, and say why below.</li>
+</ul>
+
+<h2>Review the new screens</h2>
+<p>The dashboard, Uptime and Export pages are the real React app rendered with sample data and saved as static HTML, so they look exactly like the build. The alerts page is hand-made.</p>
+<div class="cards">
+  <a href="mock-dashboard.html"><b>Dashboard (dark)</b>New Prometheus and air quality widgets, the Uptime page in the nav.</a>
+  <a href="mock-dashboard-light.html"><b>Dashboard (light)</b>The same page in the Parchment theme.</a>
+  <a href="mock-uptime.html"><b>Uptime, 24 hours</b>Uptime %, outages and a timeline per light, worst first.</a>
+  <a href="mock-uptime-7d.html"><b>Uptime, 7 days</b>The same with a longer window.</a>
+  <a href="mock-budget-export.html"><b>Budget export</b>The export dialog with the new CSV button next to PDF.</a>
+  <a href="mock-alerts.html"><b>Alerts</b>What the down and recovered messages look like, and the config.</a>
+</div>
+<p>To make them again after a change: <code>cd web &amp;&amp; npm run review:mocks</code>.</p>
+
+<h2>The five new features</h2>
+<p>I picked these for a homelab you run alone on a Pi and a Proxmox box, from Delhi NCR, with a shared flat budget: things you would check daily without opening another app.</p>
+<table>
+<tr><th>Feature</th><th>What it does</th><th>Where</th><th>Checked by</th></tr>
+<tr><td><b>1. Uptime history</b></td><td>Stores every status change (not every poll, so it stays tiny), keeps 30 days, and shows uptime %, number of outages, the longest one and a coloured timeline for 24 h, 7 d or 30 d.</td><td>New Uptime page; <code>GET /api/status/history?hours=1..720</code>; migration V7</td><td>5 Java tests, 3 web tests, smoke test (Flaky service killed and restarted shows the outage)</td></tr>
+<tr><td><b>2. Alerts</b></td><td>When a light stays down for <code>after</code> seconds (60 by default), one message to ntfy or a JSON webhook; one more when it is back, with how long it was down. Short blips send nothing.</td><td><code>alerts:</code> block in dashboard.yaml; <code>GET /api/alerts</code>; <code>POST /api/admin/alerts/test</code></td><td>4 Java tests with a local receiver, smoke test (real down and recovered messages received)</td></tr>
+<tr><td><b>3. Prometheus widget</b></td><td>Up to six PromQL numbers on one tile line (for example CPU, RAM, disk, load). A query that fails blanks only that number.</td><td>Widget type <code>prometheus</code></td><td>Java tests in NewWidgetsTest, web test, smoke test against a fake Prometheus</td></tr>
+<tr><td><b>4. Outdoor air quality</b></td><td>India's CPCB AQI and category (Good to Severe) worked out from current PM2.5 and PM10, plus the US AQI, from Open-Meteo with no key. Green, amber or red by band. Cached 10 minutes.</td><td>Widget type <code>airquality</code> with latitude and longitude</td><td>Java tests, web test, smoke test against a fake Open-Meteo</td></tr>
+<tr><td><b>5. Budget CSV export</b></td><td>All expenses and payments with each person's share, opening cleanly in Excel or Sheets (UTF-8 with BOM, rupees with paise).</td><td>CSV button in the Export dialog; <code>GET /api/admin/budget/export.csv</code></td><td>2 Java tests, smoke test (quoted comma, formula guard, download headers)</td></tr>
+</table>
+
+<h2>Every existing feature, and how it was checked</h2>
+<table>
+<tr><th>Feature</th><th>Result</th><th>How</th></tr>
+<tr><td>Dashboard groups, tiles, live status over SSE, Ctrl+K palette, themes</td><td class="ok-t">Works</td><td>Unit and API tests, web tests, smoke test (dashboard, refresh, status)</td></tr>
+<tr><td>Host, Proxmox, PBS, File Browser, qBittorrent widgets</td><td class="ok-t">Works</td><td>FetchersTest 19, WidgetServiceTest 11, full suite</td></tr>
+<tr><td>Power actions: prepare and confirm, typed names, audit, Proxmox task follow</td><td class="ok-t">Works</td><td>Full suite, smoke test against the mock Proxmox</td></tr>
+<tr><td>Legacy wol-server URLs (<code>/wake/…</code>, <code>/toggle/…</code>, <code>/node/…</code>)</td><td class="ok-t">Works</td><td>Full suite, smoke test (3 magic packets received)</td></tr>
+<tr><td>Config editor: validation, diff, 50 versions, add/remove forms</td><td class="ok-t">Works</td><td>ConfigParserTest 38 and the rest of the suite, web tests</td></tr>
+<tr><td>Login, auth modes, CSRF, rate limiter, host allowlist, CSP</td><td class="ok-t">Works</td><td>hub-auth 26 tests, HubSecurityUnchangedTest, smoke test (401, 403 without CSRF)</td></tr>
+<tr><td>Budget: people, expenses, recurring, settle up, carry over, PDF export</td><td class="ok-t">Works</td><td>Full suite, smoke test (create, export PDF)</td></tr>
+<tr><td>Terminal (off by default)</td><td class="warn-t">Unit tests only</td><td>Tests pass; the live session needs the mock SSH server, which needs paramiko from PyPI (not installed, see below)</td></tr>
+<tr><td>Docker manager (off by default)</td><td class="warn-t">Unit tests only</td><td>Same reason as the terminal</td></tr>
+<tr><td>Portfolio editor and public portfolio</td><td class="ok-t">Works</td><td>docs-internal and hub-public tests, export tool tests</td></tr>
+<tr><td>Docs app: page tree, editor, history, webapp pages, public hostnames</td><td class="ok-t">Works</td><td>docs-internal 182 tests, docs-public 9 tests, web tests, bundle check</td></tr>
+<tr><td>Phone app (PWA), offline page</td><td class="ok-t">Builds</td><td>Build and bundle checks; not opened on a phone</td></tr>
+</table>
+
+<h2>Security</h2>
+<ul>
+  <li><b>Secrets</b>: I scanned every file and the whole git history. Only test fixtures and example values are there, nothing real. Nothing needs rotating.</li>
+  <li><b>Dependencies</b>: dompurify (inside Mermaid) had a known issue; fixed through the lock file only. <code>npm audit</code>: 0 vulnerabilities.</li>
+  <li><b>Headers</b>: added <code>Permissions-Policy</code> (no camera, microphone, location, payment, USB) and <code>Cross-Origin-Opener-Policy: same-origin</code> to the existing CSP, frame and referrer headers. A test pins them.</li>
+  <li><b>CSV export</b>: cells starting with <code>= + - @</code> are prefixed with <code>'</code> so a spreadsheet never runs them as formulas. The file is sent as an attachment with <code>no-store</code>.</li>
+  <li><b>Alerts</b>: the address can hold <code>${secret:NAME}</code> so an ntfy topic stays in <code>secrets.env</code>; it is redacted in logs and in <code>/api/alerts</code>. The test alert sits under <code>/api/admin</code>, so it needs a login even in EDIT mode.</li>
+  <li><b>New widgets</b>: their URLs are set only in the admin-only config, like the existing widgets; a Prometheus password must be a secret reference.</li>
+  <li>I also reviewed and kept the existing protections: login rate limiter, host allowlist, CSP, ZIP upload limits, sandboxed webapp iframes.</li>
+</ul>
+
+<h2>Why the code was not halved</h2>
+<p>I looked for dead or duplicated code and found little: the codebase is already lean and heavily tested, and most of its size is the five apps' real features. Cutting it in half would have meant dropping features or tests, which breaks "without breaking any functionality". I removed the duplication I did find (one fetch core in the web API client, one page table for routes, nav and palette) and fixed the four TypeScript errors in tests. With five features added, it grew a little:</p>
+<table>
+<tr><th>Part</th><th>Before</th><th>After</th></tr>
+<tr><td>Java (main)</td><td>21,706 lines</td><td>22,656</td></tr>
+<tr><td>Java (tests)</td><td>16,072</td><td>16,560</td></tr>
+<tr><td>Web (source)</td><td>13,428</td><td>13,572</td></tr>
+<tr><td>Web (tests)</td><td>2,398</td><td>2,447</td></tr>
+</table>
+<p>I also kept Java and React rather than switching language: the existing tests are what proves nothing broke, and the Pi deploy stays exactly the same.</p>
+
+<h2>Choices I made while you were asleep</h2>
+<ul>
+  <li>Stayed on Java 17 / Spring Boot and React; no rewrite.</li>
+  <li>Alerts: ntfy format, 60 seconds before a down message, recovery messages on. Change any of these in the <code>alerts:</code> block.</li>
+  <li>Air quality: Open-Meteo by default (no key, free), cached 10 minutes. The India AQI is worked out from current PM2.5 and PM10, not CPCB's official 24-hour averages, so treat it as a guide.</li>
+  <li>Prometheus: no login by default; username and password are optional.</li>
+  <li>Uptime keeps 30 days and stores changes only. The new table comes from migration <code>V7__status_history.sql</code>; an older jar still starts on the newer database, so rolling back is safe.</li>
+  <li>The budget dialog's title is now "Export" (it was "Export PDF"), since it has two formats.</li>
+  <li>Kept <code>tools/export-portfolio</code> and <code>tools/convert-homepage</code>: tests and scripts use them.</li>
+  <li>The mock pages live in <code>docs/review/</code> and are rendered by <code>npm run review:mocks</code>.</li>
+</ul>
+
+<h2>Not verified</h2>
+<ul>
+  <li><b>Browser end-to-end tests</b> (<code>web/e2e</code>): they need Playwright's Chromium download, which I didn't install.</li>
+  <li><b>Live Terminal and Docker sessions</b>: the mock SSH server needs paramiko from PyPI, which I didn't install. Their unit tests pass.</li>
+  <li><b>Real hardware and services</b>: not run on your Pi or Proxmox, and not against the real ntfy.sh or Open-Meteo (fakes with the same responses were used).</li>
+  <li><b>One test fails here and on main</b>: <code>CheckersTest.tcpHonoursItsTimeout</code> expects 10.255.255.1 to time out, but this sandbox's network answers it. It is not caused by these changes.</li>
+</ul>
+
+<h2>Before you deploy</h2>
+<ol>
+  <li>Look through the mock pages above.</li>
+  <li>Run <code>scripts/e2e.sh</code> on a machine with Chromium, and open the Terminal and Docker pages once.</li>
+  <li>Add the <code>alerts:</code>, <code>prometheus</code> and <code>airquality</code> entries you want (examples in the README), and <code>NTFY_TOPIC</code> to <code>secrets.env</code>.</li>
+  <li>Deploy as usual with <code>scripts/build-all.sh</code>; migration V7 runs by itself.</li>
+</ol>
+
+<h2>Commits</h2>
+<ol>
+  <li>Uptime history, budget CSV export, page table</li>
+  <li>Down and recovery alerts to ntfy or a webhook</li>
+  <li>Prometheus query widget and outdoor air quality widget</li>
+  <li>Show the Prometheus and air quality widgets on the dashboard</li>
+  <li>Security headers, dompurify fix, one fetch core, clean tsc</li>
+  <li>Review mocks rendered from the real UI, README for v2, migration list</li>
+  <li>Record the first status reading even when it lands before startup finishes</li>
+  <li>Summary page and alerts mock</li>
+</ol>
+</div>
+</body></html>

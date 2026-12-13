@@ -66,10 +66,13 @@ class DockerApiTest {
         return json.replaceAll("(?s).*\"" + name + "\":\"([^\"]*)\".*", "$1");
     }
 
+    /** Sends the dashboard password too when the prepare answer asked for the step-up. */
     String confirm(TerminalClient b, String prepared, String typed) throws Exception {
         String token = field(prepared, "token");
+        boolean stepUp = prepared.contains("\"stepUp\":true");
         HttpResponse<String> r = b.call("POST", "/api/admin/docker/confirm",
-                "{\"token\":\"" + token + "\"" + (typed == null ? "" : ",\"typed\":\"" + typed + "\"") + "}");
+                "{\"token\":\"" + token + "\"" + (typed == null ? "" : ",\"typed\":\"" + typed + "\"")
+                        + (stepUp ? ",\"password\":\"" + PASSWORD + "\"" : "") + "}");
         assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
         return r.body();
     }
@@ -254,16 +257,90 @@ class DockerApiTest {
     void runSendsTheEnvironmentOnStdinNeverOnTheCommandLine() throws Exception {
         TerminalClient b = browser();
         HttpResponse<String> p = b.call("POST", "/api/admin/docker/hosts/pi/run/prepare", """
-                {"image":"nginx:1.27","name":"web","ports":["8080:80"],"volumes":[{"source":"/","target":"/host","readOnly":true}],
+                {"image":"nginx:1.27","name":"web","ports":["8080:80"],"volumes":[{"source":"/srv/www","target":"/host","readOnly":true}],
                  "env":[{"key":"PASSWORD","value":"it's $(secret)"}],"restart":"unless-stopped","network":"proxy","command":[]}""");
         assertThat(p.statusCode()).as(p.body()).isEqualTo(200);
-        assertThat(p.body()).doesNotContain("secret)").contains("PASSWORD").contains("Mounts /");
+        assertThat(p.body()).doesNotContain("secret)").contains("PASSWORD").contains("\"stepUp\":true");
         String job = waitForJob(b, confirm(b, p.body(), null));
         assertThat(job).contains("\"state\":\"ok\"").contains("deadbeef").doesNotContain("secret)");
         assertThat(SSH.dockerCalls()).anySatisfy(c -> assertThat(c).containsExactly("run", "-d", "--name", "web", "--restart", "unless-stopped",
-                "--network", "proxy", "-p", "8080:80", "-v", "/:/host:ro", "--env-file", "/dev/stdin", "nginx:1.27"));
+                "--network", "proxy", "-p", "8080:80", "-v", "/srv/www:/host:ro", "--env-file", "/dev/stdin", "nginx:1.27"));
         assertThat(SSH.lastStdin()).isEqualTo("PASSWORD=it's $(secret)\n");
         assertThat(b.call("POST", "/api/admin/docker/hosts/pi/run/prepare", "{\"image\":\"--privileged\"}").statusCode()).isEqualTo(400);
+    }
+
+    // ---- suggestion 2: password step-up and host access ---------------------------------------------------------------
+
+    @Test
+    void changesThatCanTakeOverAHostNeedThePasswordAgain() throws Exception {
+        TerminalClient b = browser();
+        String restart = b.call("POST", "/api/admin/docker/hosts/pi/containers/" + JELLYFIN + "/restart/prepare", null).body();
+        assertThat(restart).contains("\"stepUp\":false");
+        String p = b.call("POST", "/api/admin/docker/hosts/pi/run/prepare", "{\"image\":\"alpine\"}").body();
+        assertThat(p).contains("\"stepUp\":true");
+        String token = field(p, "token");
+        HttpResponse<String> none = b.call("POST", "/api/admin/docker/confirm", "{\"token\":\"" + token + "\"}");
+        assertThat(none.statusCode()).isEqualTo(403);
+        assertThat(none.body()).contains("\"error\":\"step_up_required\"");
+        HttpResponse<String> wrong = b.call("POST", "/api/admin/docker/confirm", "{\"token\":\"" + token + "\",\"password\":\"nope\"}");
+        assertThat(wrong.statusCode()).isEqualTo(403);
+        assertThat(wrong.body()).contains("\"error\":\"wrong_password\"");
+        // another session cannot use the token, and its password is not even checked
+        assertThat(browser().call("POST", "/api/admin/docker/confirm", "{\"token\":\"" + token + "\",\"password\":\"x\"}").statusCode())
+                .isEqualTo(403);
+        // the token survived the missing and the wrong password
+        assertThat(waitForJob(b, confirm(b, p, null))).contains("\"state\":\"ok\"");
+        for (String op : List.of("remove", "update")) {
+            String id = op.equals("remove") ? OLD : JELLYFIN;
+            assertThat(b.call("POST", "/api/admin/docker/hosts/pi/containers/" + id + "/" + op + "/prepare", null).body()).as(op)
+                    .contains("\"stepUp\":true");
+        }
+        assertThat(b.call("POST", "/api/admin/docker/hosts/pi/containers/" + JELLYFIN + "/stop/prepare", null).body()).contains("\"stepUp\":false");
+    }
+
+    @Test
+    void riskyMountsAreRefusedWithoutTheHostsOptIn() throws Exception {
+        TerminalClient b = browser();
+        for (String v : List.of("{\"source\":\"/\",\"target\":\"/host\",\"readOnly\":true}",
+                "{\"source\":\"/var/run/docker.sock\",\"target\":\"/var/run/docker.sock\"}",
+                "{\"source\":\"/etc/\",\"target\":\"/x\",\"readOnly\":true}",
+                "{\"source\":\"/etc/cron.d\",\"target\":\"/x\"}")) {
+            HttpResponse<String> r = b.call("POST", "/api/admin/docker/hosts/pi/run/prepare", "{\"image\":\"alpine\",\"volumes\":[" + v + "]}");
+            assertThat(r.statusCode()).as(v).isEqualTo(403);
+            assertThat(r.body()).contains("\"error\":\"host_access\"").contains("allowHostAccess");
+        }
+        HttpResponse<String> localtime = b.call("POST", "/api/admin/docker/hosts/pi/run/prepare",
+                "{\"image\":\"alpine\",\"volumes\":[{\"source\":\"/etc/localtime\",\"target\":\"/etc/localtime\",\"readOnly\":true}]}");
+        assertThat(localtime.statusCode()).as(localtime.body()).isEqualTo(200);
+    }
+
+    @Test
+    void aPrivilegedStackIsNotDeployedWithoutTheHostsOptIn() throws Exception {
+        TerminalClient b = browser();
+        HttpResponse<String> created = b.call("POST", "/api/admin/docker/hosts/pi/stacks",
+                "{\"name\":\"root\",\"compose\":\"services:\\n  x:\\n    image: alpine\\n\"}");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        Files.writeString(SSH.state.resolve("compose-config.json"), """
+                {"name":"root","services":{"x":{"image":"alpine","privileged":true,"cap_add":["sys_admin"],
+                 "volumes":[{"type":"bind","source":"/var/run/docker.sock","target":"/s"},
+                            {"type":"bind","source":"/etc/localtime","target":"/etc/localtime","read_only":true},
+                            {"type":"volume","source":"data","target":"/data"}]}}}""");
+        try {
+            for (String op : List.of("deploy", "pull")) {
+                HttpResponse<String> r = b.call("POST", "/api/admin/docker/hosts/pi/stacks/root/" + op + "/prepare", null);
+                assertThat(r.statusCode()).as(op).isEqualTo(403);
+                assertThat(r.body()).contains("host_access").contains("runs privileged").contains("SYS_ADMIN").contains("docker.sock")
+                        .doesNotContain("localtime");
+            }
+            // taking it down needs no check
+            assertThat(b.call("POST", "/api/admin/docker/hosts/pi/stacks/root/down/prepare", null).statusCode()).isEqualTo(200);
+            Files.writeString(SSH.state.resolve("compose-config.json"), "not json");
+            assertThat(b.call("POST", "/api/admin/docker/hosts/pi/stacks/root/deploy/prepare", null).body()).contains("compose_invalid");
+        } finally {
+            Files.deleteIfExists(SSH.state.resolve("compose-config.json"));
+        }
+        String ok = b.call("POST", "/api/admin/docker/hosts/pi/stacks/root/deploy/prepare", null).body();
+        assertThat(ok).contains("\"stepUp\":true").contains("\"warnings\":[]");
     }
 
     // ---- stacks ------------------------------------------------------------------------------------------------------

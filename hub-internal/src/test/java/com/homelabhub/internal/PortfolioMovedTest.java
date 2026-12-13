@@ -61,7 +61,12 @@ class PortfolioMovedTest {
     void hubMigrationsAreUnchangedSoNoNewSchemaVersion() throws IOException {
         try (Stream<Path> files = Files.list(Path.of("src/main/resources/db/migration"))) {
             assertThat(files.map(p -> p.getFileName().toString()).sorted().toList()).containsExactly("V1__initial_schema.sql",
-                    "V2__homelab_skills_and_versions.sql", "V3__terminal_audit.sql", "V4__budget.sql", "V5__docker.sql", "V6__budget_accounts.sql");
+                    "V2__homelab_skills_and_versions.sql", "V3__terminal_audit.sql", "V4__budget.sql", "V5__docker.sql", "V6__budget_accounts.sql",
+                    // v2: uptime history. A rollback to an older jar still starts: Flyway ignores future migrations by default.
+                    "V7__status_history.sql",
+                    // ledger history and soft delete. An older jar still starts (future migration ignored); it would show
+                    // soft-deleted expenses again, since it does not know deleted_at.
+                    "V8__budget_expense_history.sql");
         }
     }
 

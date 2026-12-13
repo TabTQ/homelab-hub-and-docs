@@ -12,11 +12,11 @@ Placeholders used throughout (replace them with your own values, never commit th
 | `<tailnet>` | Your Tailscale tailnet name | `tail1234` |
 | `<pi>` | The Pi's Tailscale machine name | `pi` |
 | `<lxc-id>` | The new container's Proxmox ID | `120` |
-| `<lxc-ip>` | The container's static LAN address | `192.168.10.50` |
-| `<pi-ip>` | The Pi's LAN address | `192.168.10.101` |
-| `<pve-ip>` | The Proxmox host's LAN address | `192.168.10.102` |
-| `<gw-ip>` | Your router / DNS | `192.168.10.1` |
-| `<lan>` | Your LAN subnet | `192.168.10.0/24` |
+| `<lxc-ip>` | The container's static LAN address | `192.0.2.50` |
+| `<pi-ip>` | The Pi's LAN address | `192.0.2.101` |
+| `<pve-ip>` | The Proxmox host's LAN address | `192.0.2.102` |
+| `<gw-ip>` | Your router / DNS | `192.0.2.1` |
+| `<lan>` | Your LAN subnet | `192.0.2.0/24` |
 
 > Order matters in one place only: the **tunnel token** (step 6) must exist before the first `docker compose up` (step 7), because
 > compose refuses to start without it. Everything else can be done in the order below.
@@ -118,7 +118,16 @@ mkdir -p /opt/homelab-docs/data/internal
 chown -R 10003:10003 /opt/homelab-docs/data/internal         # docs-internal runs as uid 10003
 cp deploy/docs/.env.example deploy/docs/.env
 chmod 600 deploy/docs/.env
+# Secrets: one file per token, read by the containers as compose secrets (never environment variables, so they do not
+# show in `docker inspect`). An empty file means "not used". Each file belongs to the user of the container that reads it.
+install -d -m 700 deploy/docs/secrets
+install -m 400 -o 65532 -g 65532 /dev/null deploy/docs/secrets/tunnel_token        # cloudflared runs as uid 65532 (nonroot)
+install -m 400 -o 10003 -g 10003 /dev/null deploy/docs/secrets/docs_cf_api_token   # docs-internal runs as uid 10003
+install -m 400 -o 10003 -g 10003 /dev/null deploy/docs/secrets/docs_gh_token
 ```
+
+To put a token in a file without it landing in your shell history: `sudo sh -c 'read -r t; printf %s "$t" > deploy/docs/secrets/tunnel_token'`
+then paste the token and press Enter (the owner and mode set above stay).
 
 Build the images once (the first build downloads Node, Maven and the dependencies; expect several minutes):
 
@@ -126,8 +135,8 @@ Build the images once (the first build downloads Node, Maven and the dependencie
 docker compose -f deploy/docs/docker-compose.yml --env-file deploy/docs/.env build
 ```
 
-> compose checks the required variables even for `build`. If it refuses because `DOCS_PASSWORD_HASH` or `TUNNEL_TOKEN` is empty,
-> put a temporary `x` in both, build, and replace them below.
+> compose checks the required variables even for `build`. If it refuses because `DOCS_PASSWORD_HASH` is empty,
+> put a temporary `x` in it, build, and replace it below.
 
 Make the password hash (it can be the same password as the hub; the two stay separate):
 
@@ -145,8 +154,9 @@ DOCS_ALLOWED_HOSTS=docs.<tailnet>.ts.net
 DOCS_SECURE_COOKIES=false                   # see step 9 before switching to true
 DOCS_HUB_URL=https://<pi>.<tailnet>.ts.net  # the "← Hub" link
 DOCS_DOMAINS=domain.com                     # public pages must end with .domain.com
-TUNNEL_TOKEN=                               # step 6
 ```
+
+The tunnel token goes into `deploy/docs/secrets/tunnel_token` in step 6.
 
 ## 6. Cloudflare: the separate "docs" tunnel
 
@@ -154,7 +164,8 @@ This tunnel is new and separate from the Pi's tunnel. Leave the Pi's tunnel and 
 
 1. **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** → **Cloudflared** → name it `docs` → **Save tunnel**.
 2. On the "Install and run connectors" screen, pick **Docker**. The command shown ends with `--token eyJ...`. Copy **only the token**
-   (the long `eyJ...` string) into `TUNNEL_TOKEN=` in `deploy/docs/.env`. Do not run the command shown; compose runs `cloudflared`.
+   (the long `eyJ...` string) into the file `deploy/docs/secrets/tunnel_token` (see step 5). Do not run the command shown; compose
+   runs `cloudflared` with `--token-file`.
    Click **Next**.
 3. **Public hostname** (the "Route traffic" step, or later: the tunnel → **Public Hostname** → **Add a public hostname**):
    - **Subdomain**: `*`
@@ -252,14 +263,21 @@ leave it `false` if you still use the LAN address.
 
 ## 12. Backups
 
-- `docs-internal` writes a nightly copy of the database to `/opt/homelab-docs/data/internal/backups` (14 kept).
-- Images, attachments and app files live in `/opt/homelab-docs/data/internal/blobs`, which the database copy does **not** contain.
-  Back up the whole LXC: Proxmox → **Datacenter** → **Backup** → **Add**: select the `docs` container, mode **Snapshot**, a schedule
+- `docs-internal` writes a nightly backup to `/opt/homelab-docs/data/internal/backups/docs-<time>/` (14 kept): a copy of the database
+  that passed `PRAGMA integrity_check`, and the images, attachments and app files of `blobs/` as hard links.
+- For an encrypted copy off the LXC, set `DOCS_BACKUP_OFFBOX_COMMAND` in `deploy/docs/.env` (restic or rclone, see the README, *Operations*).
+- Also back up the whole LXC: Proxmox → **Datacenter** → **Backup** → **Add**: select the `docs` container, mode **Snapshot**, a schedule
   (e.g. daily 03:00), your backup storage, retention as you like.
-- To restore only Docs data: stop the stack, put back `docs.db` (and `blobs/` from the LXC backup), start the stack. The public site
-  is rebuilt from the database at startup.
+- To restore only Docs data: `scripts/restore-backup.sh docs docs-<time>` (it stops `docs-internal`, checks the backup, keeps the
+  current `docs.db` as `docs.db.before-restore-<time>`, copies the backup and any missing blobs back, and starts it again). The public
+  site is rebuilt from the database at startup.
 
 ## 13. Updating
+
+**Upgrading from a version that kept tokens in `.env`:** create the three files in `deploy/docs/secrets/` as in step 5, move
+`TUNNEL_TOKEN`, `DOCS_CF_API_TOKEN` and `DOCS_GH_TOKEN` from `deploy/docs/.env` into them, and delete those lines from `.env`.
+docs-internal refuses to start when both `DOCS_GH_TOKEN` and `DOCS_GH_TOKEN_FILE` (or the Cloudflare pair) are set. The
+`cloudflared` image must support `--token-file` (the pinned version does; check `docker logs docs-cloudflared` after updating it).
 
 ```bash
 cd /opt/homelab-hub
@@ -285,7 +303,7 @@ you do not need it.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Every public hostname shows the same page | **HTTP Host Header** set in the tunnel's public hostname | Clear it (step 6.3) |
-| `https://t1.domain.com` → Cloudflare error 1033 / 530 | Tunnel not connected | `docker logs docs-cloudflared`; check `TUNNEL_TOKEN`; outbound 7844/443 allowed |
+| `https://t1.domain.com` → Cloudflare error 1033 / 530 | Tunnel not connected | `docker logs docs-cloudflared`; check `deploy/docs/secrets/tunnel_token` (one line, owner 65532, mode 400); outbound 7844/443 allowed |
 | `https://t1.domain.com` → 502 | cloudflared cannot reach `docs-public` | Service must be `http://docs-public:3011` (not localhost); `docker compose ps` shows docs-public healthy |
 | DNS_PROBE / NXDOMAIN for a page | No `*` record (or not proxied) | Add the wildcard CNAME (step 6.4) |
 | Valid page but 404 | Not published, or the address differs | Check the page's address in Docs; the publish status in the Docs header |
@@ -416,6 +434,6 @@ By default a page's hostname only works because the tunnel and DNS hold a wildca
 - Only DNS records with that comment are ever deleted, and only tunnel rules that point at docs-public with nothing but `hostname` and `service`. Every other rule (the portfolio, the wildcard, the 404 catch-all) is written back untouched.
 - Names must be one label under `DOCS_CF_ZONE_NAME`; wildcards, the apex, names starting with `_` and reserved names (`www`, `mail`, `vpn`, ... plus `DOCS_CF_RESERVED_LABELS`) are refused.
 - A start-up pass compares hosts.json with Cloudflare and fixes drift. The top bar shows "Address not reachable yet" with a **Retry** button when a route failed; `GET /api/admin/docs/routes` has the per-host state (pending / live / error).
-- Create a token with only `Account > Cloudflare Tunnel: Edit` and `Zone > DNS: Edit`, restricted to the one account and zone. Put it in `deploy/docs/.env` as `DOCS_CF_API_TOKEN`. cloudflared still shares no network with docs-internal; docs-internal only needs outbound HTTPS to `api.cloudflare.com`.
+- Create a token with only `Account > Cloudflare Tunnel: Edit` and `Zone > DNS: Edit`, restricted to the one account and the one zone (no other zones, no "All accounts"), ideally with a client IP filter and an expiry date. Put it in `deploy/docs/secrets/docs_cf_api_token` (see step 5). cloudflared still shares no network with docs-internal; docs-internal only needs outbound HTTPS to `api.cloudflare.com`.
 - Try `DOCS_CF_DRY_RUN=true` first: the planned API calls are logged and nothing is sent.
 - Every change is recorded in the audit log (`cf-ingress-add`, `cf-ingress-remove`, `cf-dns-add`, `cf-dns-remove`).

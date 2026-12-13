@@ -38,13 +38,21 @@ public class StatusService {
 
     public record Reading(State state, Integer latencyMs, String detail, Instant checkedAt, Instant since) {}
 
+    /**
+     * Published (synchronously) when the light of one item/action changes; {@code previous} is null on its first reading.
+     * {@code key} identifies the check itself (kind, target, expectation), so it survives items being reordered or renamed.
+     */
+    public record StatusChanged(String id, String key, State previous, State state, String detail, Instant at) {}
+
     /** id -> check key, and key -> check. Ids are "item:g0.1" or "action:wake-pve". */
     record Plan(Map<String, String> idToKey, Map<String, StatusCheck> checks, int intervalSeconds) {}
 
     private final Checker checker;
+    private final io.micrometer.core.instrument.MeterRegistry meters;
     private final ConfigStore store;
     private final Clock clock;
     private final StatusStream stream;
+    private final org.springframework.context.ApplicationEventPublisher events;
     private final boolean autoStart;
     private final int checkTimeoutSeconds;
     private final Map<String, Reading> results = new ConcurrentHashMap<>();
@@ -64,13 +72,17 @@ public class StatusService {
     private volatile long lastManualRefresh;
 
     public StatusService(Checker checker, ConfigStore store, Clock clock, StatusStream stream,
+                         org.springframework.context.ApplicationEventPublisher events,
                          @Value("${hub.status.auto-start:true}") boolean autoStart,
-                         @Value("${hub.status.check-timeout-seconds:8}") int checkTimeoutSeconds) {
+                         @Value("${hub.status.check-timeout-seconds:8}") int checkTimeoutSeconds,
+                         io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.checkTimeoutSeconds = checkTimeoutSeconds;
         this.checker = checker;
         this.store = store;
         this.clock = clock;
         this.stream = stream;
+        this.events = events;
         this.autoStart = autoStart;
     }
 
@@ -203,12 +215,18 @@ public class StatusService {
     }
 
     private CheckResult safely(StatusCheck c) {
+        long start = System.nanoTime();
+        CheckResult r;
         try {
-            CheckResult r = checker.run(c);
-            return r == null ? CheckResult.unknown("no result") : r;
+            r = checker.run(c);
+            r = r == null ? CheckResult.unknown("no result") : r;
         } catch (Throwable t) {
-            return CheckResult.unknown("check crashed: " + t.getClass().getSimpleName());
+            r = CheckResult.unknown("check crashed: " + t.getClass().getSimpleName());
         }
+        // Upstream latency of status checks, by kind and outcome (the target is not a tag: unbounded).
+        meters.timer("homelab.upstream.latency", "source", "status", "kind", c.kind().name().toLowerCase(java.util.Locale.ROOT),
+                "outcome", r.state().name().toLowerCase(java.util.Locale.ROOT)).record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
+        return r;
     }
 
     private void record(Plan p, String key, CheckResult r) {
@@ -221,6 +239,11 @@ public class StatusService {
             p.idToKey().forEach((id, k) -> {
                 if (k.equals(key)) {
                     stream.broadcast("status", view(id, fresh));
+                    try { // history and alerts must never break a status round
+                        events.publishEvent(new StatusChanged(id, key, old == null ? null : old.state(), fresh.state(), fresh.detail(), now));
+                    } catch (RuntimeException ex) {
+                        log.warn("A status listener failed: {}", ex.toString());
+                    }
                 }
             });
         }
@@ -264,12 +287,17 @@ public class StatusService {
         return m;
     }
 
+    /** The check key behind an item/action id, or null when it has no status light. */
+    public String keyOf(String id) {
+        return plan.idToKey().get(id);
+    }
+
     /** True when the item/action with this id has a status light. */
     public boolean tracks(String id) {
         return plan.idToKey().containsKey(id);
     }
 
-    List<String> ids() {
+    public List<String> ids() {
         return new ArrayList<>(plan.idToKey().keySet());
     }
 }

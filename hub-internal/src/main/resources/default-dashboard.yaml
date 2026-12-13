@@ -67,7 +67,7 @@ pinned: []
 #     protect: [pihole]                # optional: containers the page may never stop, restart, update or remove
 #   - id: media
 #     label: Media LXC
-#     host: 192.168.1.50
+#     host: 198.51.100.50
 #     user: hubdocker
 #     key: hub_docker_ed25519
 #     hostKey: "SHA256:..."

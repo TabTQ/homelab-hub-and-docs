@@ -9,7 +9,8 @@ export type ServerMessage =
   | { type: "exit"; reason: string; message: string; exitCode?: number }
   | { type: "pong" };
 
-export const authMessage = (ticket: string, cols: number, rows: number) => JSON.stringify({ type: "auth", ticket, cols, rows });
+export const authMessage = (ticket: string, cols: number, rows: number) =>
+  JSON.stringify({ type: "auth", ticket, cols, rows });
 export const resizeMessage = (cols: number, rows: number) => JSON.stringify({ type: "resize", cols, rows });
 export const pingMessage = () => JSON.stringify({ type: "ping" });
 
@@ -30,15 +31,26 @@ export function inputMessages(data: string, max = MAX_INPUT_CHARS): string[] {
 /** Parses a server text frame; null for anything unexpected (it is then ignored). */
 export function parseServerMessage(text: string): ServerMessage | null {
   let m: any;
-  try { m = JSON.parse(text); } catch { return null; }
+  try {
+    m = JSON.parse(text);
+  } catch {
+    return null;
+  }
   if (!m || typeof m !== "object" || typeof m.type !== "string") return null;
   switch (m.type) {
     case "ready":
-      return typeof m.host === "string" ? { type: "ready", host: m.host, label: String(m.label ?? m.host), user: String(m.user ?? "") } : null;
+      return typeof m.host === "string"
+        ? { type: "ready", host: m.host, label: String(m.label ?? m.host), user: String(m.user ?? "") }
+        : null;
     case "warn":
       return typeof m.secondsLeft === "number" ? { type: "warn", secondsLeft: m.secondsLeft } : null;
     case "exit":
-      return { type: "exit", reason: String(m.reason ?? "error"), message: String(m.message ?? ""), ...(typeof m.exitCode === "number" ? { exitCode: m.exitCode } : {}) };
+      return {
+        type: "exit",
+        reason: String(m.reason ?? "error"),
+        message: String(m.message ?? ""),
+        ...(typeof m.exitCode === "number" ? { exitCode: m.exitCode } : {}),
+      };
     case "pong":
       return { type: "pong" };
     default:
@@ -61,8 +73,11 @@ export function socketUrl(loc: { protocol: string; host: string }): string {
 /** "12:05" style elapsed time. */
 export function elapsed(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  const mm = String(m).padStart(h ? 2 : 1, "0"), ss = String(r).padStart(2, "0");
+  const h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60),
+    r = s % 60;
+  const mm = String(m).padStart(h ? 2 : 1, "0"),
+    ss = String(r).padStart(2, "0");
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 

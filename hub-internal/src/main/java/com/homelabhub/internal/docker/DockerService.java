@@ -1,6 +1,7 @@
 package com.homelabhub.internal.docker;
 
 import com.homelabhub.internal.actions.ConfirmationTokens;
+import com.homelabhub.internal.auth.StepUp;
 import com.homelabhub.internal.config.DashboardConfig.DockerHostSpec;
 import com.homelabhub.internal.docker.DockerCommands.ContainerOp;
 import com.homelabhub.internal.docker.DockerCommands.StackOp;
@@ -47,11 +48,13 @@ class DockerService {
     private final DockerAudit audit;
     private final ConfirmationTokens tokens;
     private final JdbcClient jdbc;
+    private final StepUp stepUp;
     private final Map<String, Op> pending = new ConcurrentHashMap<>();
     private final AtomicInteger followers = new AtomicInteger();
 
     DockerService(DockerFeature feature, DockerSessionPool pool, SshConnector connector, DockerJobs jobs, DockerAudit audit,
-                  ConfirmationTokens tokens, JdbcClient jdbc) {
+                  ConfirmationTokens tokens, JdbcClient jdbc, StepUp stepUp, io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.feature = feature;
         this.pool = pool;
         this.connector = connector;
@@ -59,9 +62,33 @@ class DockerService {
         this.audit = audit;
         this.tokens = tokens;
         this.jdbc = jdbc;
+        this.stepUp = stepUp;
     }
 
     // ---- hosts and running commands -------------------------------------------------------------------------------
+
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+
+    @FunctionalInterface
+    interface SshCall {
+        SshExec.Result run() throws JSchException, IOException, SshExec.Timeout;
+    }
+
+    /** Times one SSH command: homelab.ssh.duration{op=command|job|step, outcome=ok|failed|timeout|error}. */
+    private SshExec.Result ssh(String op, SshCall call) throws JSchException, IOException, SshExec.Timeout {
+        long start = System.nanoTime();
+        String outcome = "error";
+        try {
+            SshExec.Result r = call.run();
+            outcome = r.ok() ? "ok" : "failed";
+            return r;
+        } catch (SshExec.Timeout t) {
+            outcome = "timeout";
+            throw t;
+        } finally {
+            meters.timer("homelab.ssh.duration", "op", op, "outcome", outcome).record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
+        }
+    }
 
     DockerHostSpec host(String id) {
         if (!feature.enabled()) {
@@ -85,7 +112,7 @@ class DockerService {
                 throw fromSsh(e);
             }
             try {
-                return SshExec.run(s, command, stdin, timeoutMillis, MAX_OUTPUT, null, null);
+                return ssh("command", () -> SshExec.run(s, command, stdin, timeoutMillis, MAX_OUTPUT, null, null));
             } catch (JSchException e) {
                 // The channel could not be opened (typically a pooled session that went stale), so the command never ran:
                 // safe to retry once on a fresh session.
@@ -362,11 +389,21 @@ class DockerService {
 
     /** What a confirmed token will do. Built (and checked) at prepare time, so the confirm runs exactly what was shown. */
     record Op(String hostId, String target, String action, String title, String detail, String word, String command, byte[] stdin,
-              boolean job, String doneMessage, Instant expires, List<Step> steps) {
+              boolean job, String doneMessage, Instant expires, List<Step> steps, boolean stepUp) {
+
+        Op(String hostId, String target, String action, String title, String detail, String word, String command, byte[] stdin,
+           boolean job, String doneMessage, Instant expires, List<Step> steps) {
+            this(hostId, target, action, title, detail, word, command, stdin, job, doneMessage, expires, steps, false);
+        }
 
         Op(String hostId, String target, String action, String title, String detail, String word, String command, byte[] stdin,
            boolean job, String doneMessage, Instant expires) {
-            this(hostId, target, action, title, detail, word, command, stdin, job, doneMessage, expires, null);
+            this(hostId, target, action, title, detail, word, command, stdin, job, doneMessage, expires, null, false);
+        }
+
+        /** Suggestion 2: changes that can take over a host need the dashboard password again, like opening a Terminal. */
+        Op withStepUp() {
+            return new Op(hostId, target, action, title, detail, word, command, stdin, job, doneMessage, expires, steps, true);
         }
     }
 
@@ -388,7 +425,7 @@ class DockerService {
             return prepare(new Op(h.id(), c.name(), "update", "Update " + c.name() + " on " + h.label(),
                     "Pulls the newest image for service '" + c.service() + "' of compose project '" + c.project()
                             + "' and recreates the container if the image changed.\n\n$ " + cmd.replace(" 2>&1", ""),
-                    c.name(), cmd, null, true, "Updated " + c.name() + ".", null), sessionKey);
+                    c.name(), cmd, null, true, "Updated " + c.name() + ".", null).withStepUp(), sessionKey);
         }
         ContainerOp op;
         try {
@@ -418,9 +455,9 @@ class DockerService {
         };
         boolean typed = op == ContainerOp.stop || op == ContainerOp.remove;
         String cmd = DockerCommands.container(op, c.id());
-        return prepare(new Op(h.id(), c.name(), op.name(), verb + " " + c.name() + " on " + h.label(), detail, typed ? c.name() : null,
-                cmd, null, false, verb + (op == ContainerOp.stop ? "ped " : op == ContainerOp.remove ? "d " : "ed ") + c.name() + ".", null),
-                sessionKey);
+        Op o = new Op(h.id(), c.name(), op.name(), verb + " " + c.name() + " on " + h.label(), detail, typed ? c.name() : null,
+                cmd, null, false, verb + (op == ContainerOp.stop ? "ped " : op == ContainerOp.remove ? "d " : "ed ") + c.name() + ".", null);
+        return prepare(op == ContainerOp.remove ? o.withStepUp() : o, sessionKey);
     }
 
     Map<String, Object> prepareStack(DockerHostSpec h, String name, String opName, boolean volumes, String sessionKey) {
@@ -462,16 +499,54 @@ class DockerService {
                         + (withVolumes ? "\n\nALSO DELETES THE STACK'S NAMED VOLUMES: their data is gone for good." : " Named volumes are kept.");
             }
         }
+        List<String> warnings = op == StackOp.deploy || op == StackOp.pull ? checkHostAccess(h, name) : List.of();
         boolean typed = op == StackOp.down || op == StackOp.delete || op == StackOp.stop;
-        return prepare(new Op(h.id(), "stack:" + name, op.name() + (withVolumes ? "+volumes" : ""), title + " on " + h.label(),
-                detail + "\n\n$ " + cmd.replace(" 2>&1", ""), typed ? name : null, cmd, null, true, title + ": done.", null), sessionKey);
+        Op o = new Op(h.id(), "stack:" + name, op.name() + (withVolumes ? "+volumes" : ""), title + " on " + h.label(),
+                detail + "\n\n$ " + cmd.replace(" 2>&1", ""), typed ? name : null, cmd, null, true, title + ": done.", null);
+        boolean needsPassword = op == StackOp.deploy || op == StackOp.pull || op == StackOp.delete || withVolumes;
+        Map<String, Object> m = prepare(needsPassword ? o.withStepUp() : o, sessionKey);
+        m.put("warnings", warnings);
+        return m;
+    }
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /**
+     * Suggestion 2: asks compose on the host for its normalised view of the stack and refuses privileged services, risky
+     * bind mounts and similar unless the host opted in with allowHostAccess (then they come back as warnings). A stack
+     * compose cannot read is refused too: what cannot be checked is not deployed.
+     */
+    List<String> checkHostAccess(DockerHostSpec h, String name) {
+        SshExec.Result r = exec(h, DockerCommands.stackConfigJson(name), null, timeoutMillis());
+        List<String> findings;
+        if (!r.ok()) {
+            if (h.allowHostAccess()) {
+                return List.of("The hub could not check the stack for host access (compose config failed).");
+            }
+            throw new DockerException(HttpStatus.CONFLICT, "compose_invalid", "Compose could not read this stack, so the hub cannot check "
+                    + "it before deploying.\n\n" + firstLines(r.all(), 20));
+        }
+        try {
+            findings = HostAccess.composeFindings(r.out(), JSON);
+        } catch (IOException | RuntimeException e) {
+            if (h.allowHostAccess()) {
+                return List.of("The hub could not check the stack for host access (unreadable compose output).");
+            }
+            throw new DockerException(HttpStatus.CONFLICT, "compose_invalid", "The hub could not read compose's view of this stack, so it "
+                    + "cannot check it before deploying.");
+        }
+        if (!findings.isEmpty() && !h.allowHostAccess()) {
+            throw new DockerException(HttpStatus.FORBIDDEN, "host_access", String.join("\n", findings) + "\n\nThat gives the stack "
+                    + "control of the host, so the hub refuses it unless the host has 'allowHostAccess: true' in dashboard.yaml.");
+        }
+        return findings;
     }
 
     Map<String, Object> prepareRun(DockerHostSpec h, DockerCommands.RunSpec spec, String sessionKey) {
-        DockerCommands.Run r = DockerCommands.run(spec);
+        DockerCommands.Run r = DockerCommands.run(spec, h.allowHostAccess());
         Map<String, Object> m = prepare(new Op(h.id(), spec.name() == null || spec.name().isBlank() ? spec.image() : spec.name(), "run",
                 "Run " + spec.image().strip() + " on " + h.label(), "Pulls the image if needed and starts a new container.\n\n$ " + r.display(),
-                null, r.command(), r.stdin(), true, "Container started.", null), sessionKey);
+                null, r.command(), r.stdin(), true, "Container started.", null).withStepUp(), sessionKey);
         m.put("warnings", r.warnings());
         return m;
     }
@@ -488,7 +563,7 @@ class DockerService {
         }
         Instant expires = now.plus(ConfirmationTokens.TTL);
         pending.put(token, new Op(op.hostId(), op.target(), op.action(), op.title(), op.detail(), op.word(), op.command(), op.stdin(),
-                op.job(), op.doneMessage(), expires, op.steps()));
+                op.job(), op.doneMessage(), expires, op.steps(), op.stepUp()));
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("token", token);
         m.put("expiresAt", expires.toString());
@@ -496,11 +571,38 @@ class DockerService {
         m.put("detail", op.detail());
         m.put("confirm", op.word() == null ? "click" : "type");
         m.put("word", op.word());
+        m.put("stepUp", op.stepUp());
         m.put("warnings", List.of());
         return m;
     }
 
-    Map<String, Object> confirm(String token, String typed, String sessionKey, String ip, String ua) {
+    /**
+     * The password step-up runs before the token is used: a missing or wrong password keeps the token (until it expires),
+     * so the dialog can ask again. Attempts count against the admin login's limiter.
+     */
+    private void checkStepUp(String token, String password, String sessionKey, String ip) {
+        Op op = token == null ? null : pending.get(token);
+        if (op == null || !op.stepUp() || tokens.check(token, sessionKey) != ConfirmationTokens.Outcome.OK) {
+            return; // nothing to protect here; consume() gives the right answer for unknown, expired or foreign tokens
+        }
+        if (password == null || password.isEmpty()) {
+            throw new DockerException(HttpStatus.FORBIDDEN, "step_up_required", "Enter the dashboard password to confirm this change.");
+        }
+        StepUp.Result r = stepUp.check(password, ip);
+        switch (r.outcome()) {
+            case OK -> { }
+            case RATE_LIMITED -> throw new DockerException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts",
+                    "Too many wrong passwords. Try again in " + r.retryAfterSeconds() + " s.", r.retryAfterSeconds());
+            case BUSY -> throw new DockerException(HttpStatus.TOO_MANY_REQUESTS, "busy", "Busy checking passwords. Try again in a moment.",
+                    r.retryAfterSeconds());
+            case NOT_CONFIGURED -> throw new DockerException(HttpStatus.FORBIDDEN, "step_up_unavailable",
+                    "No dashboard password is set, so this change cannot be confirmed.");
+            default -> throw new DockerException(HttpStatus.FORBIDDEN, "wrong_password", "Wrong password.");
+        }
+    }
+
+    Map<String, Object> confirm(String token, String typed, String password, String sessionKey, String ip, String ua) {
+        checkStepUp(token, password, sessionKey, ip);
         ConfirmationTokens.Result r = tokens.consume(token, sessionKey, typed);
         switch (r.outcome()) {
             case OK -> { }
@@ -556,7 +658,7 @@ class DockerService {
         }
         try {
             out.accept("$ " + op.command().replace(" 2>&1", "") + "\n");
-            SshExec.Result r = SshExec.run(s, op.command(), op.stdin(), feature.props().jobTimeoutSeconds() * 1000L, MAX_OUTPUT, out, null);
+            SshExec.Result r = ssh("job", () -> SshExec.run(s, op.command(), op.stdin(), feature.props().jobTimeoutSeconds() * 1000L, MAX_OUTPUT, out, null));
             if (!r.ok()) {
                 DockerException f = failure(h, r);
                 throw new DockerException(f.status(), f.code(), f.code().equals("docker_failed")
@@ -589,7 +691,7 @@ class DockerService {
                 String detail;
                 boolean ok;
                 try {
-                    SshExec.Result r = SshExec.run(s, step.command(), null, timeoutMillis() * 4, MAX_OUTPUT, out, null);
+                    SshExec.Result r = ssh("step", () -> SshExec.run(s, step.command(), null, timeoutMillis() * 4, MAX_OUTPUT, out, null));
                     ok = r.ok();
                     detail = ok ? null : firstLines(r.all(), 3);
                 } catch (SshExec.Timeout e) {

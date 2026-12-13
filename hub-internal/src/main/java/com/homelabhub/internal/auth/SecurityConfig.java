@@ -42,9 +42,12 @@ class SecurityConfig {
             + "form-action 'self'; frame-ancestors 'none'";
 
     @Bean
-    LoginAudit loginAudit(AuditLog audit) {
-        return (result, detail, ip, userAgent) ->
-                audit.record(AuditLog.Source.ui, "login", "password", AuditLog.Result.valueOf(result.name()), detail, ip, userAgent);
+    LoginAudit loginAudit(AuditLog audit, io.micrometer.core.instrument.MeterRegistry meters) {
+        return (result, detail, ip, userAgent) -> {
+            // homelab.login.attempts{kind=admin,result=failed|denied} are the failed logins (denied = rate limited or busy).
+            meters.counter("homelab.login.attempts", "kind", "admin", "result", result.name()).increment();
+            audit.record(AuditLog.Source.ui, "login", "password", AuditLog.Result.valueOf(result.name()), detail, ip, userAgent);
+        };
     }
 
     @Bean

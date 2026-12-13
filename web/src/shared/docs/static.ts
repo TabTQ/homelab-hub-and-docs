@@ -13,7 +13,9 @@ export function staticDataFile(doc: Pick<Document, "querySelector"> = document):
   return c;
 }
 
-export interface StaticAsset { file?: string }
+export interface StaticAsset {
+  file?: string;
+}
 
 /** Where an asset of the page is loaded from: its listed file in static mode, /a/<sha> otherwise. */
 export function assetHref(sha: string, assets: Record<string, StaticAsset | undefined>, isStatic: boolean): string {

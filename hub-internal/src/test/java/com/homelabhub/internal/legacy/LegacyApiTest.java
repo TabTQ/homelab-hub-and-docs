@@ -11,10 +11,12 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.homelabhub.internal.TestSupport;
+import com.homelabhub.internal.config.ConfigStore;
 import com.homelabhub.internal.proxmox.GuestStatus;
 import com.homelabhub.internal.proxmox.GuestType;
 import com.homelabhub.internal.proxmox.ProxmoxClient;
@@ -81,11 +83,26 @@ class LegacyApiTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ConfigStore store;
     @MockitoBean ProxmoxClient proxmox;
+
+    /** /toggle only touches guests declared in dashboard.yaml (suggestion 1). */
+    static final String YAML = """
+            version: 1
+            groups: []
+            actions:
+              - {id: apps, label: Apps, type: proxmox-guest, node: pve, kind: lxc, vmid: 100}
+              - {id: n8n, label: n8n, type: proxmox-guest, node: pve, kind: lxc, vmid: 101}
+              - {id: gone, label: Gone, type: proxmox-guest, node: pve, kind: lxc, vmid: 99999}
+              - {id: win, label: Windows, type: proxmox-guest, node: pve, kind: qemu, vmid: 200}
+            """;
 
     @BeforeEach
     void clean() {
         jdbc.update("DELETE FROM audit_log");
+        if (!YAML.equals(store.state().text())) {
+            store.save(YAML, store.state().sha256(), "ui", null);
+        }
     }
 
     private static final String NOT_FOUND_BODY =
@@ -143,12 +160,13 @@ class LegacyApiTest {
 
     @Test
     void toggleOfANonexistentGuestMatchesTheRecordedResponse() throws Exception {
+        // Since suggestion 1 the client leaves Proxmox's own body (NOT_FOUND_BODY) out of the message; the shape is unchanged.
         when(proxmox.guestStatus("pve", GuestType.LXC, 99999)).thenThrow(new ProxmoxException(ProxmoxException.Kind.HTTP_ERROR,
-                "Failed to get status for LXC99999 on node pve. HTTP 500: " + NOT_FOUND_BODY));
+                "Failed to get status for LXC99999 on node pve. HTTP 500"));
 
         String recorded = "{\"success\":false,\"message\":\"Failed to toggle LXC99999 on node pve\",\"node\":null,\"type\":null,\"id\":null,\"action\":null,"
                 + "\"previousStatus\":null,\"newStatus\":null,\"error\":\"Operation failed\","
-                + "\"errorDetails\":\"Failed to get status for LXC99999 on node pve. HTTP 500: {\\\"message\\\":\\\"Configuration file 'nodes/pve/lxc/99999.conf' does not exist\\\\n\\\",\\\"data\\\":null}\"}";
+                + "\"errorDetails\":\"Failed to get status for LXC99999 on node pve. HTTP 500\"}";
         mvc.perform(get("/toggle/pve/lxc/99999"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().string(recorded));
@@ -188,13 +206,25 @@ class LegacyApiTest {
     // ---------------------------------------------------------------- Toggle: behavior
 
     @Test
-    void togglingARunningGuestStopsItAndReportsThePredictedState() throws Exception {
+    void togglingARunningGuestShutsItDownCleanlyAndReportsThePredictedState() throws Exception {
         when(proxmox.guestStatus("pve", GuestType.LXC, 100)).thenReturn(GuestStatus.RUNNING);
         mvc.perform(get("/toggle/pve/lxc/100"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("{\"success\":true,\"message\":\"LXC100 on node pve stoped successfully\",\"node\":\"pve\",\"type\":\"LXC\",\"id\":100,\"action\":\"stop\",\"previousStatus\":\"RUNNING\",\"newStatus\":\"STOPPED\",\"error\":null,\"errorDetails\":null}"));
-        verify(proxmox).guestAction("pve", GuestType.LXC, 100, "stop");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action_id='toggle-stop' AND result='ok'", Integer.class)).isEqualTo(1);
+                .andExpect(content().string("{\"success\":true,\"message\":\"LXC100 on node pve shut down successfully\",\"node\":\"pve\",\"type\":\"LXC\",\"id\":100,\"action\":\"shutdown\",\"previousStatus\":\"RUNNING\",\"newStatus\":\"STOPPED\",\"error\":null,\"errorDetails\":null}"));
+        verify(proxmox).guestAction("pve", GuestType.LXC, 100, "shutdown");
+        verify(proxmox, never()).guestAction("pve", GuestType.LXC, 100, "stop");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action_id='toggle-shutdown' AND result='ok'", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void aGuestThatIsNotInDashboardYamlIsNeverTouched() throws Exception {
+        mvc.perform(get("/toggle/pve/lxc/555")).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("Forbidden"));
+        mvc.perform(post("/toggle").contentType(MediaType.APPLICATION_JSON).content("{\"node\":\"pve\",\"type\":\"qemu\",\"id\":100}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/toggle/other/lxc/100")).andExpect(status().isForbidden());
+        verify(proxmox, never()).guestStatus(anyString(), any(), anyInt());
+        verify(proxmox, never()).guestAction(anyString(), any(), anyInt(), anyString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action_id='toggle' AND result='denied'", Integer.class)).isEqualTo(3);
     }
 
     @Test
@@ -281,8 +311,12 @@ class LegacyApiTest {
     // ---------------------------------------------------------------- Node power
 
     @Test
-    void shutdownAndRebootWorkOnGetAndPost() throws Exception {
-        mvc.perform(get("/node/pve/shutdown")).andExpect(status().isOk())
+    void shutdownAndRebootWorkOnPostOnly() throws Exception {
+        mvc.perform(get("/node/pve/shutdown")).andExpect(status().isMethodNotAllowed()).andExpect(header().string("Allow", "POST"))
+                .andExpect(jsonPath("$.error").value("Method Not Allowed"));
+        mvc.perform(get("/node/pve/reboot")).andExpect(status().isMethodNotAllowed());
+        verify(proxmox, never()).nodeCommand(anyString(), anyString());
+        mvc.perform(post("/node/pve/shutdown")).andExpect(status().isOk())
                 .andExpect(content().string("{\"success\":true,\"message\":\"Shutdown command sent to node pve\",\"node\":\"pve\",\"error\":null,\"errorDetails\":null}"));
         mvc.perform(post("/node/pve/reboot")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Reboot command sent to node pve"));
@@ -294,12 +328,12 @@ class LegacyApiTest {
     void nodeCommandFailuresUseTheWolServerStatusRules() throws Exception {
         org.mockito.Mockito.doThrow(new ProxmoxException(ProxmoxException.Kind.UNAUTHORIZED, "token lacks permissions on /nodes/pve"))
                 .when(proxmox).nodeCommand("pve", "shutdown");
-        mvc.perform(get("/node/pve/shutdown")).andExpect(status().isForbidden())
+        mvc.perform(post("/node/pve/shutdown")).andExpect(status().isForbidden())
                 .andExpect(content().string("{\"success\":false,\"message\":\"Proxmox API Error\",\"node\":\"pve\",\"error\":\"token lacks permissions on /nodes/pve\",\"errorDetails\":null}"));
 
         org.mockito.Mockito.doThrow(new ProxmoxException(ProxmoxException.Kind.UNREACHABLE, "Error sending reboot command to node pve: timed out"))
                 .when(proxmox).nodeCommand("pve", "reboot");
-        mvc.perform(get("/node/pve/reboot")).andExpect(status().isInternalServerError())
+        mvc.perform(post("/node/pve/reboot")).andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error").value("Error sending reboot command to node pve: timed out"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE result='failed'", Integer.class)).isEqualTo(2);
     }
@@ -308,7 +342,7 @@ class LegacyApiTest {
 
     @Test
     void crossSiteBrowserRequestsAreRefusedBeforeAnythingRuns() throws Exception {
-        mvc.perform(get("/node/pve/shutdown").header("Sec-Fetch-Site", "cross-site"))
+        mvc.perform(post("/node/pve/shutdown").header("Sec-Fetch-Site", "cross-site"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Forbidden"));
         mvc.perform(get("/toggle/pve/lxc/100").header("Sec-Fetch-Site", "Cross-Site"))

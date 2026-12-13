@@ -19,7 +19,16 @@ public record DashboardConfig(
         /** docs.portfolioUrl: the public portfolio's address, a plain link on the dashboard card (null = none). */
         String portfolioUrl,
         /** machines: the hosts, VMs and containers that services run on, in file order (empty when not configured). */
-        List<Machine> machines) {
+        List<Machine> machines,
+        /** alerts: where to send a message when a status light goes down and comes back (null = no alerts). */
+        Alerts alerts) {
+
+    /**
+     * A push target for down/recovery messages. {@code url} may hold ${secret:NAME} (an ntfy topic is a password in
+     * practice) and is resolved only when a message is sent. {@code format} is "ntfy" (plain text plus Title/Priority/Tags
+     * headers) or "json" (a small JSON body for Home Assistant, Discord bridges and the like).
+     */
+    public record Alerts(String url, String format, int afterSeconds, boolean recovery) {}
 
     /**
      * A machine services can be grouped under. {@code parent} is the id of the machine it runs inside (one level only) or
@@ -77,9 +86,16 @@ public record DashboardConfig(
     /**
      * A machine the Docker page manages: the docker CLI is run over SSH exactly like a Terminal host is reached (same key
      * and pinning rules). {@code protect} lists container names that may never be stopped, restarted, updated or removed.
+     * {@code allowHostAccess} (default false) is the explicit opt-in for containers and stacks that run privileged or mount
+     * host system paths such as /, /etc or the Docker socket (suggestion 2); without it the hub refuses them.
      */
     public record DockerHostSpec(String id, String label, String host, int port, String user, String key, String hostKey,
-                                 List<String> protect) {
+                                 List<String> protect, boolean allowHostAccess) {
+        public DockerHostSpec(String id, String label, String host, int port, String user, String key, String hostKey,
+                              List<String> protect) {
+            this(id, label, host, port, user, key, hostKey, protect, false);
+        }
+
         public TerminalSpec ssh() {
             return new TerminalSpec(id, label, host, port, user, key, hostKey);
         }

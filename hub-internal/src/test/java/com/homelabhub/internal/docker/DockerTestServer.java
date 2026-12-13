@@ -64,6 +64,9 @@ final class DockerTestServer implements AutoCloseable {
                     file=""; prev=""
                     for a in "$@"; do [ "$prev" = "-f" ] && file="$a"; prev="$a"; done
                     if grep -q INVALID "$file"; then echo "services.web Additional property nope is not allowed"; exit 1; fi ;;
+                  *" config --format json"*)
+                    if [ -f "$S/compose-config.json" ]; then cat "$S/compose-config.json"; else echo '{"name":"x","services":{"web":{"image":"nginx"}}}'; fi
+                    echo "WARN obsolete version attribute" >&2 ;;
                   *) echo "compose ok: $*" ;;
                 esac ;;
               *) echo "unknown docker call: $*"; exit 2 ;;

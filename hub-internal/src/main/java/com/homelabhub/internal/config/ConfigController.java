@@ -7,7 +7,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** Browser editing of dashboard.yaml (plan 7.3). Under /api/admin so AUTH_MODE=edit protects it too. */
+/**
+ * Browser editing of dashboard.yaml (plan 7.3). Under /api/admin so AUTH_MODE=edit protects it too. In AUTH_MODE=none the
+ * config is read-only (suggestion 5): without a login anyone could point a widget at their own server with a
+ * ${secret:NAME} reference and receive the secret.
+ */
 @RestController
 @RequestMapping("/api/admin/config")
 class ConfigController {
@@ -15,10 +19,16 @@ class ConfigController {
     record TextBody(String text) {}
 
     private final ConfigStore store;
+    private final boolean readOnly;
 
-    ConfigController(ConfigStore store) {
+    ConfigController(ConfigStore store, com.homelabhub.auth.AuthProperties auth) {
         this.store = store;
+        this.readOnly = auth.auth().mode() == com.homelabhub.auth.AuthProperties.Mode.NONE;
     }
+
+    static final Map<String, String> READ_ONLY = Map.of("error", "read_only", "message",
+            "The configuration cannot be changed while HUB_AUTH_MODE=none (there is no login, so anyone could change it). "
+                    + "Edit config/dashboard.yaml on the server, or set HUB_AUTH_MODE=all and a password.");
 
     private static Map<String, Object> view(ConfigStore.State s) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -44,7 +54,9 @@ class ConfigController {
     @GetMapping
     ResponseEntity<Map<String, Object>> get() {
         ConfigStore.State s = store.state();
-        return ResponseEntity.ok().eTag(s.sha256()).body(view(s));
+        Map<String, Object> m = view(s);
+        m.put("readOnly", readOnly); // the editor can say why Save is refused
+        return ResponseEntity.ok().eTag(s.sha256()).body(m);
     }
 
     @PostMapping("/validate")
@@ -55,6 +67,9 @@ class ConfigController {
 
     @PutMapping
     ResponseEntity<?> put(@RequestBody TextBody body, @RequestHeader(value = "If-Match", required = false) String ifMatch) {
+        if (readOnly) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(READ_ONLY);
+        }
         if (ifMatch == null) {
             return ResponseEntity.status(HttpStatus.PRECONDITION_REQUIRED).body(Map.of("error", "if_match_required"));
         }
@@ -74,6 +89,9 @@ class ConfigController {
 
     @PostMapping("/versions/{id}/restore")
     ResponseEntity<?> restore(@PathVariable long id, @RequestHeader(value = "If-Match", required = false) String ifMatch) {
+        if (readOnly) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(READ_ONLY);
+        }
         if (ifMatch == null) {
             return ResponseEntity.status(HttpStatus.PRECONDITION_REQUIRED).body(Map.of("error", "if_match_required"));
         }

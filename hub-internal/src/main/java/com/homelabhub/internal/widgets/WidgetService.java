@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -30,6 +29,7 @@ public class WidgetService {
 
     private static final Logger log = LoggerFactory.getLogger(WidgetService.class);
     private static final Duration MAX_STALE = Duration.ofMinutes(10);
+    private static final Duration AIR_TTL = Duration.ofMinutes(10);
 
     private record Cached(Map<String, Object> data, Instant fetchedAt) {}
 
@@ -39,12 +39,36 @@ public class WidgetService {
     private final HostMetrics metrics;
     private final Clock clock;
     private final Duration ttl;
-    private final Map<String, Cached> cache = new ConcurrentHashMap<>();
-    private final Map<String, Object> locks = new ConcurrentHashMap<>();
-    private final Map<String, WidgetHttp> clients = new ConcurrentHashMap<>();
+    /**
+     * Keys carry a hash of the widget's settings, so every config edit makes new ones: the maps are bounded (least recently
+     * used goes first) instead of growing for as long as the hub runs.
+     */
+    static final int MAX_ENTRIES = 256;
+    static final int MAX_CLIENTS = 64;
+
+    private final Map<String, Cached> cache = bounded(MAX_ENTRIES);
+    private final Map<String, java.util.concurrent.locks.ReentrantLock> locks = bounded(MAX_ENTRIES);
+    private final Map<String, WidgetHttp> clients = bounded(MAX_CLIENTS);
+
+    static <K, V> Map<K, V> bounded(int max) {
+        return java.util.Collections.synchronizedMap(new LinkedHashMap<K, V>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                return size() > max;
+            }
+        });
+    }
+
+    /** For tests: how many entries each map holds. */
+    int[] sizes() {
+        return new int[] {cache.size(), locks.size(), clients.size()};
+    }
+
+    private final io.micrometer.core.instrument.MeterRegistry meters;
 
     public WidgetService(ConfigStore store, SecretStore secrets, List<WidgetFetcher> fetchers, HostMetrics metrics, Clock clock,
-                         @Value("${hub.widgets.cache-seconds:15}") int cacheSeconds) {
+                         @Value("${hub.widgets.cache-seconds:15}") int cacheSeconds, io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.store = store;
         this.secrets = secrets;
         this.fetchers = fetchers.stream().collect(Collectors.toMap(WidgetFetcher::type, Function.identity()));
@@ -94,16 +118,28 @@ public class WidgetService {
         return clients.computeIfAbsent(key, k -> new WidgetHttp(s, Duration.ofSeconds(3), Duration.ofSeconds(8)));
     }
 
+    /** Outdoor air changes hourly and Open-Meteo is a free public service: ask it at most every 10 minutes. */
+    private Duration ttlFor(String type) {
+        return type.equals("airquality") && ttl.compareTo(AIR_TTL) < 0 ? AIR_TTL : ttl;
+    }
+
+    private static Duration staleFor(String type) {
+        return type.equals("airquality") ? Duration.ofHours(2) : MAX_STALE;
+    }
+
     private Map<String, Object> cached(String key, String type, java.util.function.Supplier<Map<String, Object>> fetch) {
-        Object lock = locks.computeIfAbsent(key, k -> new Object());
-        synchronized (lock) { // single flight: concurrent browsers share one upstream call
+        // Single flight: concurrent browsers share one upstream call. A ReentrantLock, not synchronized: requests run on
+        // virtual threads, and a monitor held across network I/O would pin their carrier threads (Java 21).
+        java.util.concurrent.locks.ReentrantLock lock = locks.computeIfAbsent(key, k -> new java.util.concurrent.locks.ReentrantLock());
+        lock.lock();
+        try {
             Instant now = clock.instant();
             Cached c = cache.get(key);
-            if (c != null && Duration.between(c.fetchedAt(), now).compareTo(ttl) < 0) {
+            if (c != null && Duration.between(c.fetchedAt(), now).compareTo(ttlFor(type)) < 0) {
                 return response("ok", type, c, null);
             }
             try {
-                Map<String, Object> data = fetch.get();
+                Map<String, Object> data = timed(type, fetch);
                 Cached fresh = new Cached(data, now);
                 cache.put(key, fresh);
                 return response("ok", type, fresh, null);
@@ -113,11 +149,27 @@ public class WidgetService {
                 log.warn("Widget {} failed unexpectedly: {}", type, e.toString());
                 return failure(key, type, c, now, WidgetException.Code.BAD_RESPONSE, "The widget could not be read");
             }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Upstream latency of widget fetches, by widget type and outcome. */
+    private Map<String, Object> timed(String type, java.util.function.Supplier<Map<String, Object>> fetch) {
+        long start = System.nanoTime();
+        String outcome = "error";
+        try {
+            Map<String, Object> data = fetch.get();
+            outcome = "ok";
+            return data;
+        } finally {
+            meters.timer("homelab.upstream.latency", "source", "widget", "kind", type, "outcome", outcome)
+                    .record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
         }
     }
 
     private Map<String, Object> failure(String key, String type, Cached last, Instant now, WidgetException.Code code, String message) {
-        if (last != null && Duration.between(last.fetchedAt(), now).compareTo(MAX_STALE) < 0) {
+        if (last != null && Duration.between(last.fetchedAt(), now).compareTo(staleFor(type)) < 0) {
             return response("stale", type, last, Map.of("code", code.name().toLowerCase(), "message", message));
         }
         cache.remove(key);

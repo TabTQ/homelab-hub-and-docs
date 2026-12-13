@@ -44,7 +44,7 @@ class FetchersTest {
     void setUp() throws IOException {
         server.resetAll();
         Path f = dir.resolve("secrets.env");
-        Files.writeString(f, "PVE_PW=tok-secret-1234\nPBS_PW=pbs-secret-5678\nFB_PW=fb pass\nQB_PW=qb$pass\n");
+        com.homelabhub.internal.TestSupport.writeSecrets(f, "PVE_PW=tok-secret-1234\nPBS_PW=pbs-secret-5678\nFB_PW=fb pass\nQB_PW=qb$pass\n");
         secrets = new SecretStore(f.toString(), dir.toString());
     }
 

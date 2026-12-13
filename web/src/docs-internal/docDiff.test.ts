@@ -14,8 +14,18 @@ describe("doc diff", () => {
     expect(d.map((c) => c.type)).toEqual(["same", "change", "del", "add"]);
     const edit = d[1];
     if (edit.type !== "change") throw new Error("expected a change");
-    expect(edit.words.filter((w) => w.type === "del").map((w) => w.text).join("")).toContain("path");
-    expect(edit.words.filter((w) => w.type === "add").map((w) => w.text).join("")).toContain("hostname");
+    expect(
+      edit.words
+        .filter((w) => w.type === "del")
+        .map((w) => w.text)
+        .join(""),
+    ).toContain("path");
+    expect(
+      edit.words
+        .filter((w) => w.type === "add")
+        .map((w) => w.text)
+        .join(""),
+    ).toContain("hostname");
     expect(changeCount(d)).toBe(3);
   });
 

@@ -166,7 +166,7 @@ def stats(s, args):
                           "PIDs": str(random.randint(3, 40) if up else 0)}))
 
 
-MESSAGES = ["GET /health 200 2ms", "Scheduled job finished", "Connection from 192.168.1.23 accepted", "Cache warmed (412 entries)",
+MESSAGES = ["GET /health 200 2ms", "Scheduled job finished", "Connection from 198.51.100.23 accepted", "Cache warmed (412 entries)",
             "WARN slow query took 1450ms", "Config reloaded", "GET /api/items 200 18ms", "ERROR upstream timed out, retrying"]
 
 

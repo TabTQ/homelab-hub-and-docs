@@ -30,17 +30,17 @@ public class AuthController {
 
     private final AuthProperties props;
     private final PasswordEncoder encoder;
-    private final LoginRateLimiter limiter;
+    private final LoginGuard guard;
     private final SecurityContextRepository repo;
     private final LoginAudit audit;
     /** A real bcrypt hash of a random string, compared against when no password is configured so timing stays equal. */
     private final String dummyHash;
 
-    public AuthController(AuthProperties props, PasswordEncoder encoder, LoginRateLimiter limiter,
+    public AuthController(AuthProperties props, PasswordEncoder encoder, LoginGuard guard,
                           SecurityContextRepository repo, LoginAudit audit) {
         this.props = props;
         this.encoder = encoder;
-        this.limiter = limiter;
+        this.guard = guard;
         this.repo = repo;
         this.audit = audit;
         this.dummyHash = encoder.encode(java.util.UUID.randomUUID().toString());
@@ -58,31 +58,33 @@ public class AuthController {
     @PostMapping("/auth/login")
     ResponseEntity<Map<String, Object>> login(@RequestBody(required = false) LoginRequest body,
                                               HttpServletRequest req, HttpServletResponse res) {
+        // getRemoteAddr is the real client: behind a proxy listed in the trusted proxies, TrustedProxyValve has set it.
         String ip = req.getRemoteAddr();
-        LoginRateLimiter.Decision d = limiter.check(ip);
-        if (!d.allowed()) {
-            long secs = Math.max(1, (d.retryAfter().toMillis() + 999) / 1000);
-            audit.record(LoginAudit.Result.denied, "rate limited", ip, req.getHeader("User-Agent"));
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", String.valueOf(secs))
-                    .body(Map.of("error", "too_many_attempts", "retryAfterSeconds", secs));
-        }
-
+        boolean matches;
+        boolean tooLong;
         String given = body == null || body.password() == null ? "" : body.password();
         boolean configured = props.auth().passwordConfigured();
-        boolean tooLong = given.length() > MAX_PASSWORD_LENGTH;
-        // Always do one bcrypt comparison so response time does not depend on which branch we are in.
-        boolean matches = encoder.matches(tooLong ? "x" : given, configured ? props.auth().passwordHash() : dummyHash);
+        try (LoginGuard.Ticket t = guard.enter(ip)) {
+            if (!t.allowed()) {
+                audit.record(LoginAudit.Result.denied, t.status() == LoginGuard.Status.BUSY ? "busy" : "rate limited", ip, req.getHeader("User-Agent"));
+                return tooMany(t);
+            }
+            tooLong = given.length() > MAX_PASSWORD_LENGTH;
+            // Always do one bcrypt comparison so response time does not depend on which branch we are in.
+            matches = encoder.matches(tooLong ? "x" : given, configured ? props.auth().passwordHash() : dummyHash);
+            if (configured && matches && !tooLong && !given.isEmpty()) {
+                t.succeeded();
+            }
+        }
 
         if (!configured) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "password_not_configured"));
         }
         if (!matches || tooLong || given.isEmpty()) {
-            limiter.recordFailure(ip);
             audit.record(LoginAudit.Result.failed, "wrong password", ip, req.getHeader("User-Agent"));
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "invalid_credentials"));
         }
 
-        limiter.recordSuccess(ip);
         req.getSession(true);
         req.changeSessionId(); // fresh id at the privilege change (session fixation)
         SecurityContext ctx = SecurityContextHolder.createEmptyContext();
@@ -91,6 +93,15 @@ public class AuthController {
         repo.saveContext(ctx, req, res);
         audit.record(LoginAudit.Result.ok, null, ip, req.getHeader("User-Agent"));
         return ResponseEntity.ok(Map.of("authenticated", true));
+    }
+
+    /** 429 for a locked-out client (too_many_attempts) or when every bcrypt slot is taken (busy). */
+    public static ResponseEntity<Map<String, Object>> tooMany(LoginGuard.Ticket t) {
+        String code = t.status() == LoginGuard.Status.BUSY ? "busy" : "too_many_attempts";
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", String.valueOf(t.retryAfterSeconds()))
+                .body(Map.of("error", code, "retryAfterSeconds", t.retryAfterSeconds(), "message", code.equals("busy")
+                        ? "The server is busy checking other logins. Try again in a moment."
+                        : "Too many attempts. Try again in " + t.retryAfterSeconds() + " seconds."));
     }
 
     @PostMapping("/auth/logout")

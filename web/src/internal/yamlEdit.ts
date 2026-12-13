@@ -6,17 +6,33 @@
 //
 // One standard format everywhere (see formatYaml): block style, two-space indent, double-quoted strings. Every new entry is
 // written in it, whatever style its neighbours use.
-import { Document, isCollection, isMap, isScalar, isSeq, parseDocument, visit, YAMLMap, YAMLSeq, type Node } from "yaml";
+import {
+  Document,
+  isCollection,
+  isMap,
+  isScalar,
+  isSeq,
+  parseDocument,
+  visit,
+  YAMLMap,
+  YAMLSeq,
+  type Node,
+} from "yaml";
 
 export interface NewService {
-  group: string; name: string; href?: string; icon?: string; description?: string;
+  group: string;
+  name: string;
+  href?: string;
+  icon?: string;
+  description?: string;
   status?: { kind: "tcp" | "http" | "icmp"; target: string };
   /** machine id for `on:`; left out when the service is placed automatically by address */
   machine?: string;
 }
 
 export interface NewMachine {
-  id: string; name: string;
+  id: string;
+  name: string;
   /** id of a top-level machine this one lives in */
   inside?: string;
   addresses?: string[];
@@ -25,15 +41,24 @@ export interface NewMachine {
 }
 
 export interface NewAction {
-  type: "wol" | "proxmox-node" | "proxmox-guest"; id: string; label: string;
-  mac?: string; node?: string; command?: "shutdown" | "reboot"; kind?: "lxc" | "qemu"; vmid?: number;
+  type: "wol" | "proxmox-node" | "proxmox-guest";
+  id: string;
+  label: string;
+  mac?: string;
+  node?: string;
+  command?: "shutdown" | "reboot";
+  kind?: "lxc" | "qemu";
+  vmid?: number;
   icmp?: string;
   /** also put a button for this action into this group (created when missing) */
   placeInGroup?: string;
   pin?: boolean;
 }
 
-export interface Edited { text: string; reformatted: boolean }
+export interface Edited {
+  text: string;
+  reformatted: boolean;
+}
 
 class Unsupported extends Error {}
 
@@ -56,8 +81,16 @@ const lineEnd = (text: string, pos: number) => {
 /** Makes every string a double-quoted scalar and every non-empty collection block style. Keys stay plain. */
 function standardise(doc: Document): void {
   visit(doc, {
-    Collection(_k, node) { if (node.items.length > 0) node.flow = false; node.spaceBefore = false; },
-    Pair(_k, pair) { if (isScalar(pair.key)) { pair.key.spaceBefore = false; if (typeof pair.key.value === "string") pair.key.type = "PLAIN"; } },
+    Collection(_k, node) {
+      if (node.items.length > 0) node.flow = false;
+      node.spaceBefore = false;
+    },
+    Pair(_k, pair) {
+      if (isScalar(pair.key)) {
+        pair.key.spaceBefore = false;
+        if (typeof pair.key.value === "string") pair.key.type = "PLAIN";
+      }
+    },
     Scalar(key, node) {
       if (key === "key") return;
       node.spaceBefore = false;
@@ -78,10 +111,19 @@ function render(value: unknown): string {
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a === "number" && typeof b === "number") return Number.isNaN(a) && Number.isNaN(b);
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
   if (a && b && typeof a === "object" && typeof b === "object") {
-    const ka = Object.keys(a), kb = Object.keys(b);
-    return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+    const ka = Object.keys(a),
+      kb = Object.keys(b);
+    return (
+      ka.length === kb.length &&
+      ka.every(
+        (k) =>
+          Object.prototype.hasOwnProperty.call(b, k) &&
+          deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+      )
+    );
   }
   return false;
 }
@@ -94,17 +136,24 @@ function deepEqual(a: unknown, b: unknown): boolean {
  */
 export function formatYaml(text: string): string {
   const doc = parseDocument(text);
-  if (doc.errors.length > 0) throw new Error("The file has YAML syntax errors, so it cannot be formatted. Fix them first.");
+  if (doc.errors.length > 0)
+    throw new Error("The file has YAML syntax errors, so it cannot be formatted. Fix them first.");
   if (!isMap(doc.contents)) throw new Error("The top level of the file must be a mapping.");
   const before = doc.toJS();
   standardise(doc);
   const root = doc.contents as YAMLMap;
-  root.items.forEach((pair, i) => { if (i > 0 && isScalar(pair.key)) pair.key.spaceBefore = true; });
+  root.items.forEach((pair, i) => {
+    if (i > 0 && isScalar(pair.key)) pair.key.spaceBefore = true;
+  });
   const groups = root.get("groups", true);
-  if (isSeq(groups)) groups.items.forEach((g, i) => { if (i > 0 && isCollection(g)) g.spaceBefore = true; });
+  if (isSeq(groups))
+    groups.items.forEach((g, i) => {
+      if (i > 0 && isCollection(g)) g.spaceBefore = true;
+    });
   const out = doc.toString(STD);
   const again = parseDocument(out);
-  if (again.errors.length > 0 || !deepEqual(before, again.toJS())) throw new Error("Formatting would change the data, so nothing was changed. Edit the file by hand instead.");
+  if (again.errors.length > 0 || !deepEqual(before, again.toJS()))
+    throw new Error("Formatting would change the data, so nothing was changed. Edit the file by hand instead.");
   return out;
 }
 
@@ -120,7 +169,8 @@ function child(map: YAMLMap, key: string): Node | null {
 function appendToSeq(text: string, path: (string | number)[], entry: unknown, beforeKey?: string): string {
   const doc = parse(text);
   const eol = nl(text);
-  const parent = path.length === 1 ? (doc.contents as YAMLMap) : (doc.getIn(path.slice(0, -1), true) as YAMLMap | undefined);
+  const parent =
+    path.length === 1 ? (doc.contents as YAMLMap) : (doc.getIn(path.slice(0, -1), true) as YAMLMap | undefined);
   if (!parent || !isMap(parent)) throw new Unsupported("parent is not a mapping");
   const key = String(path[path.length - 1]);
   const node = child(parent, key);
@@ -161,7 +211,8 @@ function appendToSeq(text: string, path: (string | number)[], entry: unknown, be
   if (node.flow && node.items.length === 0) {
     const keyLine = lineStart(text, node.range[0]);
     const keyIndent = text.slice(keyLine).search(/\S/);
-    if (text.slice(keyLine, node.range[0]).includes("-")) throw new Unsupported("list nested inside a list item on one line");
+    if (text.slice(keyLine, node.range[0]).includes("-"))
+      throw new Unsupported("list nested inside a list item on one line");
     const before = text.slice(0, node.range[0]).replace(/[ \t]+$/, "");
     const after = text.slice(node.range[1]);
     const dashIndent = " ".repeat(keyIndent + 2);
@@ -208,7 +259,9 @@ export function listGroups(text: string): string[] {
     const doc = parse(text);
     const groups = child(doc.contents as YAMLMap, "groups");
     if (!isSeq(groups)) return [];
-    return groups.items.flatMap((g) => (isMap(g) && typeof g.get("name") === "string" ? [g.get("name") as string] : []));
+    return groups.items.flatMap((g) =>
+      isMap(g) && typeof g.get("name") === "string" ? [g.get("name") as string] : [],
+    );
   } catch {
     return [];
   }
@@ -236,12 +289,21 @@ export function addService(text: string, svc: NewService): Edited {
   return withFallback(text, edit, (doc) => {
     const root = doc.contents as YAMLMap;
     let groups = child(root, "groups") as YAMLSeq | null;
-    if (!isSeq(groups)) { groups = doc.createNode([]) as YAMLSeq; root.set("groups", groups); }
+    if (!isSeq(groups)) {
+      groups = doc.createNode([]) as YAMLSeq;
+      root.set("groups", groups);
+    }
     groups.flow = false;
     let g = groups.items.find((x) => isMap(x) && x.get("name") === group) as YAMLMap | undefined;
-    if (!g) { g = doc.createNode({ name: group, items: [] }) as YAMLMap; groups.add(g); }
+    if (!g) {
+      g = doc.createNode({ name: group, items: [] }) as YAMLMap;
+      groups.add(g);
+    }
     let items = child(g, "items") as YAMLSeq | null;
-    if (!isSeq(items)) { items = doc.createNode([]) as YAMLSeq; g.set("items", items); }
+    if (!isSeq(items)) {
+      items = doc.createNode([]) as YAMLSeq;
+      g.set("items", items);
+    }
     items.flow = false;
     const n = doc.createNode(item) as YAMLMap;
     if (status) n.set("status", doc.createNode(status));
@@ -252,8 +314,15 @@ export function addService(text: string, svc: NewService): Edited {
 export function addAction(text: string, a: NewAction): Edited {
   const obj: Record<string, unknown> = { id: a.id.trim(), label: a.label.trim(), type: a.type };
   if (a.type === "wol") obj.mac = a.mac?.trim();
-  if (a.type === "proxmox-node") { obj.node = a.node?.trim(); obj.command = a.command; }
-  if (a.type === "proxmox-guest") { obj.node = a.node?.trim(); obj.kind = a.kind; obj.vmid = a.vmid; }
+  if (a.type === "proxmox-node") {
+    obj.node = a.node?.trim();
+    obj.command = a.command;
+  }
+  if (a.type === "proxmox-guest") {
+    obj.node = a.node?.trim();
+    obj.kind = a.kind;
+    obj.vmid = a.vmid;
+  }
   if (a.icmp?.trim()) obj.status = { icmp: a.icmp.trim() };
   const button = { name: a.label.trim(), action: a.id.trim() };
 
@@ -262,9 +331,10 @@ export function addAction(text: string, a: NewAction): Edited {
     if (a.placeInGroup?.trim()) {
       const doc = parse(out);
       const gi = findGroupIndex(doc, a.placeInGroup.trim());
-      out = gi < 0
-        ? appendToSeq(out, ["groups"], { name: a.placeInGroup.trim(), items: [button] })
-        : appendToSeq(out, ["groups", gi, "items"], button);
+      out =
+        gi < 0
+          ? appendToSeq(out, ["groups"], { name: a.placeInGroup.trim(), items: [button] })
+          : appendToSeq(out, ["groups", gi, "items"], button);
     }
     if (a.pin) out = appendToSeq(out, ["pinned"], a.id.trim());
     return out;
@@ -273,7 +343,10 @@ export function addAction(text: string, a: NewAction): Edited {
     const root = doc.contents as YAMLMap;
     const ensure = (key: string): YAMLSeq => {
       let s = child(root, key) as YAMLSeq | null;
-      if (!isSeq(s)) { s = doc.createNode([]) as YAMLSeq; root.set(key, s); }
+      if (!isSeq(s)) {
+        s = doc.createNode([]) as YAMLSeq;
+        root.set(key, s);
+      }
       s.flow = false;
       return s;
     };
@@ -283,9 +356,15 @@ export function addAction(text: string, a: NewAction): Edited {
       const name = a.placeInGroup.trim();
       const groups = ensure("groups");
       let g = groups.items.find((x) => isMap(x) && x.get("name") === name) as YAMLMap | undefined;
-      if (!g) { g = doc.createNode({ name, items: [] }) as YAMLMap; groups.add(g); }
+      if (!g) {
+        g = doc.createNode({ name, items: [] }) as YAMLMap;
+        groups.add(g);
+      }
       let items = child(g, "items") as YAMLSeq | null;
-      if (!isSeq(items)) { items = doc.createNode([]) as YAMLSeq; g.set("items", items); }
+      if (!isSeq(items)) {
+        items = doc.createNode([]) as YAMLSeq;
+        g.set("items", items);
+      }
       items.flow = false;
       const b = doc.createNode(button) as YAMLMap;
       items.add(b);
@@ -294,7 +373,11 @@ export function addAction(text: string, a: NewAction): Edited {
   });
 }
 
-export interface MachineRef { id: string; name: string; parent: string | null }
+export interface MachineRef {
+  id: string;
+  name: string;
+  parent: string | null;
+}
 
 /** The machines in file order. A broken file gives an empty list. */
 export function listMachines(text: string): MachineRef[] {
@@ -305,7 +388,13 @@ export function listMachines(text: string): MachineRef[] {
     return machines.items.flatMap((m) => {
       if (!isMap(m) || typeof m.get("id") !== "string") return [];
       const inside = m.get("in");
-      return [{ id: m.get("id") as string, name: asString(m.get("name")), parent: typeof inside === "string" && inside ? inside : null }];
+      return [
+        {
+          id: m.get("id") as string,
+          name: asString(m.get("name")),
+          parent: typeof inside === "string" && inside ? inside : null,
+        },
+      ];
     });
   } catch {
     return [];
@@ -324,23 +413,43 @@ export function addMachine(text: string, m: NewMachine): Edited {
   return withFallback(text, edit, (doc) => {
     const root = doc.contents as YAMLMap;
     let s = child(root, "machines") as YAMLSeq | null;
-    if (!isSeq(s)) { s = doc.createNode([]) as YAMLSeq; root.set("machines", s); }
+    if (!isSeq(s)) {
+      s = doc.createNode([]) as YAMLSeq;
+      root.set("machines", s);
+    }
     s.flow = false;
     s.add(doc.createNode(obj));
   });
 }
 
 export function slugId(label: string): string {
-  const s = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  const s = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
   return s || "action";
 }
 
-
 // ------------------------------------------------------------------------------------------------ removing entries
 
-export interface ServiceRef { path: (string | number)[]; label: string; name: string; isButton: boolean }
-export interface ActionRef { id: string; label: string; type: string; buttons: number; pinned: boolean }
-export interface Removed extends Edited { removedButtons: number; removedPin: boolean }
+export interface ServiceRef {
+  path: (string | number)[];
+  label: string;
+  name: string;
+  isButton: boolean;
+}
+export interface ActionRef {
+  id: string;
+  label: string;
+  type: string;
+  buttons: number;
+  pinned: boolean;
+}
+export interface Removed extends Edited {
+  removedButtons: number;
+  removedPin: boolean;
+}
 
 const asString = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
 
@@ -356,14 +465,21 @@ export function listServices(text: string): ServiceRef[] {
         const name = asString(it.get("name"));
         const inner = child(it, "items");
         if (isSeq(inner)) walk(inner, [...path, i, "items"], [...trail, name]);
-        else out.push({ path: [...path, i], name, label: [...trail, name || "(unnamed)"].join(" › "), isButton: it.has("action") });
+        else
+          out.push({
+            path: [...path, i],
+            name,
+            label: [...trail, name || "(unnamed)"].join(" › "),
+            isButton: it.has("action"),
+          });
       });
     };
     const groups = child(doc.contents as YAMLMap, "groups");
-    if (isSeq(groups)) groups.items.forEach((g, gi) => {
-      if (!isMap(g)) return;
-      walk(child(g, "items"), ["groups", gi, "items"], [asString(g.get("name"))]);
-    });
+    if (isSeq(groups))
+      groups.items.forEach((g, gi) => {
+        if (!isMap(g)) return;
+        walk(child(g, "items"), ["groups", gi, "items"], [asString(g.get("name"))]);
+      });
     return out;
   } catch {
     return [];
@@ -383,7 +499,10 @@ function buttonPaths(doc: Document.Parsed, id: string): (string | number)[][] {
     });
   };
   const groups = child(doc.contents as YAMLMap, "groups");
-  if (isSeq(groups)) groups.items.forEach((g, gi) => { if (isMap(g)) walk(child(g, "items"), ["groups", gi, "items"]); });
+  if (isSeq(groups))
+    groups.items.forEach((g, gi) => {
+      if (isMap(g)) walk(child(g, "items"), ["groups", gi, "items"]);
+    });
   return found;
 }
 
@@ -400,7 +519,15 @@ export function listActions(text: string): ActionRef[] {
     return actions.items.flatMap((a) => {
       if (!isMap(a)) return [];
       const id = asString(a.get("id"));
-      return [{ id, label: asString(a.get("label")), type: asString(a.get("type")), buttons: buttonPaths(doc, id).length, pinned: pinnedIndex(doc, id) >= 0 }];
+      return [
+        {
+          id,
+          label: asString(a.get("label")),
+          type: asString(a.get("type")),
+          buttons: buttonPaths(doc, id).length,
+          pinned: pinnedIndex(doc, id) >= 0,
+        },
+      ];
     });
   } catch {
     return [];
@@ -452,7 +579,11 @@ function removeEntry(text: string, path: (string | number)[]): Edited {
     if (isSeq(seq) && seq.items.length === 0) {
       // never leave `key:` with no value behind: an emptied list stays a list
       if (seqPath.length === 1 && (seqPath[0] === "pinned" || seqPath[0] === "actions")) doc.deleteIn(seqPath);
-      else { const empty = doc.createNode([]) as YAMLSeq; empty.flow = true; doc.setIn(seqPath, empty); }
+      else {
+        const empty = doc.createNode([]) as YAMLSeq;
+        empty.flow = true;
+        doc.setIn(seqPath, empty);
+      }
     }
     return { text: formatYaml(doc.toString(STD)), reformatted: true };
   }
@@ -472,10 +603,17 @@ export function removeAction(text: string, id: string): Removed {
     const paths = buttonPaths(parse(out), id);
     if (paths.length === 0) break;
     const r = removeEntry(out, paths[paths.length - 1]);
-    out = r.text; reformatted ||= r.reformatted; removedButtons++;
+    out = r.text;
+    reformatted ||= r.reformatted;
+    removedButtons++;
   }
   const pi = pinnedIndex(parse(out), id);
-  if (pi >= 0) { const r = removeEntry(out, ["pinned", pi]); out = r.text; reformatted ||= r.reformatted; removedPin = true; }
+  if (pi >= 0) {
+    const r = removeEntry(out, ["pinned", pi]);
+    out = r.text;
+    reformatted ||= r.reformatted;
+    removedPin = true;
+  }
   const actions = child(parse(out).contents as YAMLMap, "actions");
   const ai = isSeq(actions) ? actions.items.findIndex((a) => isMap(a) && a.get("id") === id) : -1;
   if (ai < 0) throw new Error(`There is no action with the id "${id}".`);

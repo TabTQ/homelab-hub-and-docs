@@ -6,12 +6,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-export JAVA_HOME="${JAVA_HOME:-$HOME/tools/jdk-17.0.20.1+1}"
-export PATH="$JAVA_HOME/bin:$PATH"
+# Java 21: JAVA_HOME if set, else the newest ~/tools/jdk-21* if there is one, else whatever java is on PATH.
+JAVA_HOME="${JAVA_HOME:-$(ls -d "$HOME"/tools/jdk-21* 2>/dev/null | tail -1)}"
+if [ -n "$JAVA_HOME" ]; then export JAVA_HOME; fi
+export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH"
+# Plain-text logs here (production logs one ECS JSON object per line); set them to ecs to see the JSON.
+export HUB_LOG_FORMAT="${HUB_LOG_FORMAT-}" DOCS_LOG_FORMAT="${DOCS_LOG_FORMAT-}"
 D="$ROOT/.scratch/e2e-data"
 "$ROOT/scripts/stop-local.sh" >/dev/null 2>&1 || true
 rm -rf "$D" && mkdir -p "$D/config" "$D/images"
 cp -r "$ROOT/.scratch/local-data/images/." "$D/images/" 2>/dev/null || true
+# The e2e dashboard shows /images/profile.jpg; a plain placeholder stands in where no local copy exists (CI).
+[ -f "$D/images/profile.jpg" ] || cp "$ROOT/web/e2e/profile.jpg" "$D/images/profile.jpg"
 INT=$(ls "$ROOT"/hub-internal/target/hub-internal-*.jar | grep -v original | head -1)
 
 if [ "${CONFIG:-e2e}" = real ]; then cp "$ROOT/.scratch/real/dashboard.yaml" "$D/config/dashboard.yaml"; else cp "$ROOT/web/e2e/dashboard.e2e.yaml" "$D/config/dashboard.yaml"; fi

@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
  * The one place that says what a member may reach. Used twice: by {@link MemberAccessFilter} for member sessions on any
  * port, and by {@link MemberPortFilter} to decide what exists on the member port.
  *
- * <p>The allowlist: /api/member/**, GET on the budget read routes (people, history, recurring, statement, export.pdf,
- * months/{month}; POST months/{month}/open stays admin only because it creates entries), and, only for
+ * <p>The allowlist: /api/member/**, GET on the budget read routes (people, history, recurring, statement, export.pdf, export.csv,
+ * months/{month}, expenses/{id}/history; POST months/{month}/open stays admin only because it creates entries), and, only for
  * accounts with can_add, POST /expenses and PUT or DELETE of an expense the member created.
  */
 final class MemberAllowlist {
@@ -17,6 +17,7 @@ final class MemberAllowlist {
     static final String BUDGET = "/api/admin/budget";
     private static final Pattern MONTH = Pattern.compile("/api/admin/budget/months/[^/]+");
     private static final Pattern EXPENSE = Pattern.compile("/api/admin/budget/expenses/(\\d{1,18})");
+    private static final Pattern EXPENSE_HISTORY = Pattern.compile("/api/admin/budget/expenses/\\d{1,18}/history");
 
     enum Kind {
         /** Not on the allowlist. */
@@ -64,10 +65,10 @@ final class MemberAllowlist {
             return new Match(Kind.MEMBER_API, 0);
         }
         if (read && (path.equals(BUDGET + "/people") || path.equals(BUDGET + "/history") || path.equals(BUDGET + "/recurring")
-                || path.equals(BUDGET + "/statement") || path.equals(BUDGET + "/export.pdf"))) {
+                || path.equals(BUDGET + "/statement") || path.equals(BUDGET + "/export.pdf") || path.equals(BUDGET + "/export.csv"))) {
             return new Match(Kind.BUDGET_READ, 0);
         }
-        if (read && MONTH.matcher(path).matches()) {
+        if (read && (MONTH.matcher(path).matches() || EXPENSE_HISTORY.matcher(path).matches())) {
             return new Match(Kind.BUDGET_READ, 0);
         }
         if (method.equals("POST") && path.equals(BUDGET + "/expenses")) {

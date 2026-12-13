@@ -16,8 +16,14 @@ describe("docs-internal helpers", () => {
   });
 
   it("splits and joins hostnames with the configured domains", () => {
-    expect(splitHost("tunnel.domain.com", ["domain.com", "docs.example.org"])).toEqual({ sub: "tunnel", domain: "domain.com" });
-    expect(splitHost("a.b.docs.example.org", ["example.org", "docs.example.org"])).toEqual({ sub: "a.b", domain: "docs.example.org" });
+    expect(splitHost("tunnel.domain.com", ["domain.com", "docs.example.org"])).toEqual({
+      sub: "tunnel",
+      domain: "domain.com",
+    });
+    expect(splitHost("a.b.docs.example.org", ["example.org", "docs.example.org"])).toEqual({
+      sub: "a.b",
+      domain: "docs.example.org",
+    });
     expect(splitHost(null, ["domain.com"])).toEqual({ sub: "", domain: "domain.com" });
     expect(splitHost("x.other.net", ["domain.com"])).toEqual({ sub: "x.other.net", domain: "" });
     expect(joinHost("tunnel", "domain.com")).toBe("tunnel.domain.com");

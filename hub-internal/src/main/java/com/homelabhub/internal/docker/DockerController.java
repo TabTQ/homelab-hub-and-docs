@@ -122,7 +122,7 @@ class DockerController {
         emitter.onCompletion(() -> gone.set(true));
         emitter.onTimeout(() -> gone.set(true));
         emitter.onError(t -> gone.set(true));
-        Thread t = new Thread(() -> {
+        Thread.ofVirtual().name("docker-logs").start(() -> {
             service.follow(h, id, lines -> {
                 if (gone.get()) {
                     return false;
@@ -147,9 +147,7 @@ class DockerController {
                     // the browser left
                 }
             }
-        }, "docker-logs");
-        t.setDaemon(true);
-        t.start();
+        });
         return emitter;
     }
 
@@ -193,15 +191,16 @@ class DockerController {
         return service.prepareCleanup(h, body.images(), body.networks(), sessionKey(req));
     }
 
-    record ConfirmBody(String token, String typed) {}
+    /** {@code password} is the dashboard password, required when the prepare answer said {@code "stepUp": true}. */
+    record ConfirmBody(String token, String typed, String password) {}
 
     @PostMapping("/confirm")
     Map<String, Object> confirm(@RequestBody(required = false) ConfirmBody body, HttpServletRequest req) {
         if (!feature.enabled()) {
             throw new DockerException(HttpStatus.SERVICE_UNAVAILABLE, "disabled", "The Docker page is turned off on this hub (HUB_DOCKER_ENABLED).");
         }
-        return service.confirm(body == null ? null : body.token(), body == null ? null : body.typed(), sessionKey(req),
-                req.getRemoteAddr(), req.getHeader("User-Agent"));
+        return service.confirm(body == null ? null : body.token(), body == null ? null : body.typed(),
+                body == null ? null : body.password(), sessionKey(req), req.getRemoteAddr(), req.getHeader("User-Agent"));
     }
 
     @GetMapping("/jobs/{id}")
@@ -262,7 +261,15 @@ class DockerController {
     }
 
     @ExceptionHandler(DockerException.class)
-    ResponseEntity<Map<String, String>> handle(DockerException e) {
-        return ResponseEntity.status(e.status()).contentType(MediaType.APPLICATION_JSON).body(Map.of("error", e.code(), "message", e.getMessage()));
+    ResponseEntity<Map<String, Object>> handle(DockerException e) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", e.code());
+        body.put("message", e.getMessage());
+        var r = ResponseEntity.status(e.status()).contentType(MediaType.APPLICATION_JSON);
+        if (e.retryAfterSeconds() != null) {
+            body.put("retryAfterSeconds", e.retryAfterSeconds());
+            r.header("Retry-After", String.valueOf(e.retryAfterSeconds()));
+        }
+        return r.body(body);
     }
 }

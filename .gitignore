@@ -5,6 +5,9 @@ data/
 *.db-wal
 *.db-shm
 secrets.env
+# compose secrets (deploy/secrets/, deploy/docs/secrets/): token files, never commit them
+deploy/secrets/
+deploy/docs/secrets/
 .env
 portfolio-export*.json
 skill-mapping-review*.csv

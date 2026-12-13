@@ -47,7 +47,7 @@ final class DocsClient {
             } catch (java.io.IOException e) {
                 throw new IllegalStateException(e);
             }
-            return "jdbc:sqlite:" + dir.resolve("data/docs.db") + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL";
+            return "jdbc:sqlite:" + dir.resolve("data/docs.db") + "?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE";
         });
     }
 

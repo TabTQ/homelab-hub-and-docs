@@ -126,6 +126,28 @@ class BundleReaderTest {
     }
 
     @Test
+    void readsFromAFileAndHandsOnNothingWhenAnyEntryIsBad(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path good = dir.resolve("good.zip");
+        java.nio.file.Files.write(good, zip(files("app/index.html", "<h1>x</h1>", "app/js/app.js", "1")));
+        List<String> seen = new java.util.ArrayList<>();
+        List<String> out = BundleReader.zip(good, (path, mime, in) -> {
+            seen.add(path);
+            return path + "=" + new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        });
+        assertThat(out).containsExactly("index.html=<h1>x</h1>", "js/app.js=1");
+
+        java.nio.file.Path bad = dir.resolve("bad.zip");
+        java.nio.file.Files.write(bad, zip(files("index.html", "x", "a.js", "1", "../b.js", "2")));
+        seen.clear();
+        assertThatThrownBy(() -> BundleReader.zip(bad, (path, mime, in) -> seen.add(path))).hasMessageContaining("leaves its folder");
+        assertThat(seen).isEmpty();
+
+        java.nio.file.Path link = dir.resolve("link.zip");
+        java.nio.file.Files.write(link, withSymlink(zip(files("index.html", "x", "l.js", "/etc/passwd")), "l.js"));
+        assertThatThrownBy(() -> BundleReader.zip(link, (path, mime, in) -> path)).hasMessageContaining("symbolic link");
+    }
+
+    @Test
     void singleHtmlIsAOneFileBundle() {
         assertThat(BundleReader.singleHtml("<p>x</p>".getBytes())).extracting(BundleReader.Entry::path).containsExactly("index.html");
         assertThat(BundleReader.looksLikeZip(new byte[] {'P', 'K', 3, 4})).isTrue();

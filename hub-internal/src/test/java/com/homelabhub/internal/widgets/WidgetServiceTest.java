@@ -18,7 +18,6 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.homelabhub.internal.TestSupport;
 import com.homelabhub.internal.config.ConfigStore;
 import com.homelabhub.internal.proxmox.ProxmoxClient;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -78,11 +77,7 @@ class WidgetServiceTest {
     private static WireMockServer upstream;
 
     static {
-        try {
-            Files.writeString(DIR.resolve("secrets.env"), "QB_PW=qb-secret-pass\n");
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+        TestSupport.writeSecrets(DIR.resolve("secrets.env"), "QB_PW=qb-secret-pass\n");
     }
 
     @DynamicPropertySource
@@ -277,5 +272,21 @@ class WidgetServiceTest {
         stubQb(1);
         String body = mvc.perform(get("/api/widgets/item/g0.0").with(user("admin"))).andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("qb-secret-pass").doesNotContain("admin").doesNotContain("localhost").doesNotContain("secret:");
+    }
+
+    @Test
+    void theCachesAreBoundedAndDropTheLeastRecentlyUsedFirst() {
+        Map<String, Integer> m = WidgetService.bounded(3);
+        m.put("a", 1);
+        m.put("b", 2);
+        m.put("c", 3);
+        m.get("a");
+        m.put("d", 4);
+        assertThat(m.keySet()).containsExactly("c", "a", "d");
+        for (int i = 0; i < 1000; i++) {
+            m.computeIfAbsent("k" + i, k -> 0);
+        }
+        assertThat(m).hasSize(3);
+        assertThat(WidgetService.MAX_ENTRIES).isLessThanOrEqualTo(1024);
     }
 }

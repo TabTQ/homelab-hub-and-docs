@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
  * Secrets for ${secret:NAME}. Sources, in order: environment variable HUB_SECRET_NAME, then a KEY=VALUE file
  * (default {data}/secrets.env). The file is re-read when it changes, so adding a secret needs no restart.
  * Values are only ever handed to the code that calls the upstream service; nothing here logs or returns them to the UI.
+ * A file that group or others may read or write is NOT loaded (suggestion 6): every secret from it then counts as unset and an
+ * error with the chmod command is logged, until the permissions are fixed (checked on every lookup, so no restart is needed).
  */
 @Component
 public class SecretStore implements SecretLookup {
@@ -25,6 +27,7 @@ public class SecretStore implements SecretLookup {
     private final Path file;
     private volatile long loadedMtime = -1;
     private volatile Map<String, String> fromFile = Map.of();
+    private volatile boolean refused;
 
     public SecretStore(@Value("${hub.secrets.file:}") String configured, @Value("${HUB_DATA_DIR:./data}") String dataDir) {
         this.file = configured == null || configured.isBlank() ? Path.of(dataDir, "secrets.env") : Path.of(configured);
@@ -54,7 +57,7 @@ public class SecretStore implements SecretLookup {
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             String name = m.group(1);
-            String value = get(name).orElseThrow(() -> new MissingSecretException(name));
+            String value = get(name).orElseThrow(() -> new MissingSecretException(name, refused ? file : null));
             m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(value));
         }
         m.appendTail(out);
@@ -65,7 +68,13 @@ public class SecretStore implements SecretLookup {
         private final String secretName;
 
         public MissingSecretException(String name) {
-            super("Secret '" + name + "' is not set");
+            this(name, null);
+        }
+
+        /** @param refusedFile the secrets file when it was not loaded because of its permissions */
+        public MissingSecretException(String name, Path refusedFile) {
+            super("Secret '" + name + "' is not set" + (refusedFile == null ? ""
+                    : " (" + refusedFile + " was not loaded because other users can read it: chmod 600 " + refusedFile + ")"));
             this.secretName = name;
         }
 
@@ -79,13 +88,28 @@ public class SecretStore implements SecretLookup {
             if (!Files.isRegularFile(file)) {
                 fromFile = Map.of();
                 loadedMtime = -1;
+                refused = false;
                 return;
+            }
+            // chmod does not change the mtime, so the permissions are checked on every lookup, before the cache
+            if (tooOpen()) {
+                if (!refused) {
+                    log.error("NOT loading {}: other users can read or change it, and it holds passwords and tokens. "
+                            + "Run: chmod 600 {} (and chown it to the user the hub runs as). Secrets from it count as unset until then.", file, file);
+                }
+                refused = true;
+                fromFile = Map.of();
+                loadedMtime = -1;
+                return;
+            }
+            if (refused) {
+                log.info("{} now has safe permissions; loading it.", file);
+                refused = false;
             }
             long mtime = Files.getLastModifiedTime(file).toMillis();
             if (mtime == loadedMtime) {
                 return;
             }
-            checkPermissions();
             Map<String, String> parsed = new HashMap<>();
             for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                 String line = raw.strip();
@@ -111,15 +135,18 @@ public class SecretStore implements SecretLookup {
         }
     }
 
-    private void checkPermissions() {
+    /** True when group or others have any permission on the file. Not a POSIX file system: nothing to check. */
+    boolean tooOpen() throws IOException {
         try {
-            var perms = Files.getPosixFilePermissions(file);
-            boolean loose = perms.stream().anyMatch(p -> p.name().startsWith("GROUP_") || p.name().startsWith("OTHERS_"));
-            if (loose) {
-                log.warn("{} is readable by other users. Run: chmod 600 {}", file, file);
-            }
-        } catch (UnsupportedOperationException | IOException ignored) {
-            // not a POSIX file system
+            return Files.getPosixFilePermissions(file).stream().anyMatch(p -> p.name().startsWith("GROUP_") || p.name().startsWith("OTHERS_"));
+        } catch (UnsupportedOperationException e) {
+            return false;
         }
+    }
+
+    /** True while the file exists but is not loaded because of its permissions. */
+    public boolean refused() {
+        reloadIfChanged();
+        return refused;
     }
 }

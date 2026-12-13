@@ -2,14 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentTheme } from "./theme";
 
 describe("currentTheme", () => {
-  afterEach(() => { document.documentElement.removeAttribute("data-theme"); vi.unstubAllGlobals(); });
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-theme");
+    vi.unstubAllGlobals();
+  });
 
-  it("treats a missing attribute as Stone (dark)", () => {
+  it("treats a missing attribute as dark", () => {
     document.documentElement.removeAttribute("data-theme");
     expect(currentTheme()).toBe("dark");
   });
 
-  it("treats data-theme=light as Parchment (light)", () => {
+  it("treats data-theme=light as light", () => {
     document.documentElement.dataset.theme = "light";
     expect(currentTheme()).toBe("light");
   });

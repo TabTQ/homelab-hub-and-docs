@@ -35,6 +35,7 @@ class DocsApiTest {
     }
 
     @LocalServerPort int port;
+    @org.springframework.beans.factory.annotation.Autowired DocsService docsService;
     DocsClient c;
 
     @BeforeEach
@@ -62,7 +63,7 @@ class DocsApiTest {
     void everythingNeedsTheDocsSession() throws Exception {
         DocsClient anon = new DocsClient(port);
         assertThat(anon.call("GET", "/api/admin/docs/tree", null).statusCode()).isEqualTo(401);
-        assertThat(anon.call("GET", "/api/admin/docs/tree", null).body()).isEqualTo("{\"error\":\"unauthenticated\"}");
+        assertThat(anon.call("GET", "/api/admin/docs/tree", null).body()).startsWith("{\"error\":\"unauthenticated\",").contains("\"type\":\"urn:homelab-hub:problem:unauthenticated\"");
         assertThat(c.cookie("DOCSSESSION")).isNotNull();
         assertThat(c.cookie("HUBSESSION")).isNull();
         assertThat(anon.call("GET", "/api/auth/status", null).body()).contains("\"authenticated\":false");
@@ -211,6 +212,18 @@ class DocsApiTest {
         HttpResponse<String> evil = c.upload("/api/admin/docs/pages/" + id + "/bundles", "evil.zip",
                 BundleReaderTest.zip(BundleReaderTest.files("index.html", "x", "../x.js", "1")), "version", String.valueOf(version(id)));
         assertThat(evil.statusCode()).isEqualTo(400);
+
+        // One upload at a time: while another is being unpacked, the next one is turned away with 429 and nothing changes.
+        assertThat(docsService.bundleUploads.tryAcquire()).isTrue();
+        try {
+            HttpResponse<String> busy = c.upload("/api/admin/docs/pages/" + id + "/bundles", "index.html", "<h1>v3</h1>".getBytes(),
+                    "version", String.valueOf(version(id)));
+            assertThat(busy.statusCode()).isEqualTo(429);
+            assertThat(M.readTree(busy.body()).path("error").asText()).isEqualTo("busy");
+        } finally {
+            docsService.bundleUploads.release();
+        }
+        assertThat(c.json("GET", "/api/admin/docs/pages/" + id + "/bundles", null, 200)).hasSize(2);
 
         JsonNode token = c.json("POST", "/api/admin/docs/pages/" + id + "/preview-token", Map.of("seq", 1), 200);
         DocsClient anon = new DocsClient(port); // the sandboxed frame has no cookie

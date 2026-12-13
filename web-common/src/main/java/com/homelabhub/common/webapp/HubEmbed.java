@@ -1,9 +1,9 @@
-package com.homelabhub.docs;
+package com.homelabhub.common.webapp;
 
 /**
  * The optional helper for webapps (plan 5.6), served at {@code _hub/hub-embed.js} inside every bundle URL. It applies the
- * theme from {@code ?theme=} and from {@code hub:theme} messages, and reports the page height for "auto" height. The same
- * script lives in docs-public (no shared module between the two apps); HubEmbedTest checks the two stay identical.
+ * theme from {@code ?theme=} and from {@code hub:theme} messages, and reports the page height for "auto" height. One copy,
+ * served by docs-internal (preview, GitHub export) and docs-public alike.
  */
 public final class HubEmbed {
 

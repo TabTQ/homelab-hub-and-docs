@@ -95,7 +95,7 @@ class BudgetApiTest {
 
     @BeforeEach
     void clean() {
-        for (String t : List.of("budget_settlements", "budget_expense_shares", "budget_expenses", "budget_recurring_skips",
+        for (String t : List.of("budget_expense_history", "budget_settlements", "budget_expense_shares", "budget_expenses", "budget_recurring_skips",
                 "budget_recurring_people", "budget_recurring", "budget_people")) {
             jdbc.update("DELETE FROM " + t);
         }
@@ -461,6 +461,62 @@ class BudgetApiTest {
     }
 
     @Test
+    void addEditAndDeleteAreRecordedAndDeleteIsSoft() throws Exception {
+        long a = person("Anu"), r = person("Ravi");
+        JsonNode added = ok(post(B + "/expenses"), expense("Milk", 1000, a, "2026-09", 5, List.of(a, r)));
+        long id = added.get("id").asLong();
+        assertThat(added.get("changedBy").asText()).isEqualTo("admin");
+        assertThat(added.get("changedAt").asText()).isEqualTo("2026-09-26T06:00:00Z");
+        assertThat(added.get("changedByPersonId").isNull()).isTrue();
+
+        clock.now = Instant.parse("2026-09-27T08:30:00Z");
+        Map<String, Object> edit = new LinkedHashMap<>(expense("Milk and eggs", 1500, r, "2026-09", 6, List.of(a, r)));
+        edit.put("version", added.get("version").asInt());
+        JsonNode edited = ok(put(B + "/expenses/" + id), edit);
+        assertThat(edited.get("changedAt").asText()).isEqualTo("2026-09-27T08:30:00Z");
+
+        clock.now = Instant.parse("2026-09-28T09:00:00Z");
+        ok(delete(B + "/expenses/" + id), null);
+
+        // Soft: the row is still there, but it counts nowhere and cannot be edited or deleted again.
+        assertThat(jdbc.queryForObject("SELECT deleted_at FROM budget_expenses WHERE id = ?", String.class, id)).isEqualTo("2026-09-28T09:00:00Z");
+        JsonNode month = ok(get(B + "/months/2026-09"), null);
+        assertThat(month.get("expenses")).isEmpty();
+        assertThat(month.get("statement").get("expenseCount").asLong()).isZero();
+        assertThat(ok(get(B + "/people"), null).get(0).get("expenseCount").asLong()).isZero();
+        assertThat(send(delete(B + "/expenses/" + id), null).status()).isEqualTo(404);
+        edit.put("version", edited.get("version").asInt() + 1);
+        assertThat(send(put(B + "/expenses/" + id), edit).status()).isEqualTo(404);
+
+        JsonNode h = ok(get(B + "/expenses/" + id + "/history"), null);
+        assertThat(h).hasSize(3);
+        assertThat(h.get(0).get("action").asText()).isEqualTo("add");
+        assertThat(h.get(0).get("before").isNull()).isTrue();
+        assertThat(h.get(0).get("after").get("name").asText()).isEqualTo("Milk");
+        assertThat(h.get(1).get("action").asText()).isEqualTo("edit");
+        assertThat(h.get(1).get("before").get("amountPaise").asLong()).isEqualTo(1000);
+        assertThat(h.get(1).get("after").get("amountPaise").asLong()).isEqualTo(1500);
+        assertThat(h.get(1).get("after").get("paidBy").asLong()).isEqualTo(r);
+        assertThat(h.get(1).get("after").get("shares")).hasSize(2);
+        assertThat(h.get(2).get("action").asText()).isEqualTo("delete");
+        assertThat(h.get(2).get("changedAt").asText()).isEqualTo("2026-09-28T09:00:00Z");
+        assertThat(h.get(2).get("after").isNull()).isTrue();
+        assertThat(h).allSatisfy(e -> assertThat(e.get("changedBy").asText()).isEqualTo("admin"));
+        assertThat(send(get(B + "/expenses/999999/history"), null).status()).isEqualTo(404);
+    }
+
+    @Test
+    void generatedEntriesAreRecordedAsSystem() throws Exception {
+        long a = person("Anu");
+        ok(post(B + "/recurring"), recurring("Rent", 1000, a, List.of(a), "2026-09", null, null));
+        JsonNode e = open("2026-09").get("expenses").get(0);
+        assertThat(e.get("changedBy").asText()).isEqualTo("system");
+        JsonNode h = ok(get(B + "/expenses/" + e.get("id").asLong() + "/history"), null);
+        assertThat(h).hasSize(1);
+        assertThat(h.get(0).get("after").get("recurringMonth").asText()).isEqualTo("2026-09");
+    }
+
+    @Test
     void settlementValidation() throws Exception {
         long a = person("Anu"), b = person("Ravi");
         assertThat(send(post(B + "/settlements"), Map.of("fromId", a, "toId", a, "amountPaise", 100)).body().get("errors").has("toId")).isTrue();
@@ -494,12 +550,47 @@ class BudgetApiTest {
         assertThat(send(get(B + "/export.pdf?from=2026-09-20&to=2026-08-10"), null).status()).isEqualTo(422);
     }
 
+    @Test
+    void theCsvExportIsAFlatTableWithOneShareColumnPerPersonAndNoFormulas() throws Exception {
+        long[] p = reference();
+        ok(post(B + "/settlements"), Map.of("fromId", p[1], "toId", p[0], "amountPaise", 30000, "date", "2026-09-25", "note", "UPI, part"));
+        long x = person("=HYPERLINK(evil)");
+        ok(post(B + "/expenses"), expense("+cmd|' /C calc'!A0", 1000, x, "2026-09", 2, List.of(x)));
+        Res r = send(get(B + "/export.csv?from=2026-09-01&to=2026-09-30"), null);
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(r.raw().getContentType()).startsWith("text/csv");
+        assertThat(r.raw().getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"budget-2026-09.csv\"");
+        assertThat(r.raw().getHeader("Cache-Control")).isEqualTo("no-store");
+        String csv = new String(r.raw().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        String[] lines = csv.replace("\uFEFF", "").split("\r\n");
+        assertThat(lines[0]).startsWith("type,date,day_set,description,amount_inr,paid_by,paid_to,share_");
+        assertThat(lines[0]).contains("share_Anu", "share_Ravi", "share_=HYPERLINK(evil)"); // starts with "share_", so never a formula
+        assertThat(csv).contains("expense,", ",'+cmd|' /C calc'!A0,10.00,'=HYPERLINK(evil),").doesNotContain(",=HYPERLINK", ",+cmd");
+        assertThat(lines).contains("payment,2026-09-25,true,\"UPI, part\",300.00,Ravi,Anu,,,,");
+        assertThat(java.util.Arrays.stream(lines).filter(l -> l.startsWith("expense,")).count()).isGreaterThan(3);
+        assertThat(send(get(B + "/export.csv?from=2026-09-20&to=2026-08-10"), null).status()).isEqualTo(422);
+        assertThat(send(get(B + "/export.csv?from=2026-08-10&to=2026-09-20"), null).raw().getHeader("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"budget-2026-08-10_to_2026-09-20.csv\"");
+    }
+
+    @Test
+    void csvCellsAreQuotedAndFormulaSafe() {
+        assertThat(BudgetCsv.cell("plain")).isEqualTo("plain");
+        assertThat(BudgetCsv.cell("a,b")).isEqualTo("\"a,b\"");
+        assertThat(BudgetCsv.cell("say \"hi\"")).isEqualTo("\"say \"\"hi\"\"\"");
+        assertThat(BudgetCsv.cell("=1+1")).isEqualTo("'=1+1");
+        assertThat(BudgetCsv.cell("@SUM(A1)")).isEqualTo("'@SUM(A1)");
+        assertThat(BudgetCsv.cell("-12.50")).isEqualTo("-12.50");
+        assertThat(BudgetCsv.rupees(851750)).isEqualTo("8517.50");
+        assertThat(BudgetCsv.rupees(5)).isEqualTo("0.05");
+    }
+
     // ---------------------------------------------------------------- security and housekeeping
 
     @Test
     void everyRouteNeedsTheLoginAndWritesNeedCsrf() throws Exception {
         for (String path : List.of(B + "/people", B + "/recurring", B + "/history?to=2026-09", B + "/statement?from=2026-09-01&to=2026-09-30",
-                B + "/export.pdf?from=2026-09-01&to=2026-09-30")) {
+                B + "/export.pdf?from=2026-09-01&to=2026-09-30", B + "/export.csv?from=2026-09-01&to=2026-09-30")) {
             assertThat(mvc.perform(get(path)).andReturn().getResponse().getStatus()).as(path).isEqualTo(401);
         }
         for (String path : List.of(B + "/people", B + "/expenses", B + "/recurring", B + "/settlements", B + "/months/2026-09/open")) {

@@ -17,10 +17,17 @@ server:
     max-swallow-size: 64MB
 
 spring:
+  application:
+    name: docs-internal
+  # Requests, @Scheduled jobs and SSE sends run on virtual threads (Java 21). Locks held across I/O are ReentrantLocks,
+  # not synchronized, so they do not pin carrier threads.
+  threads:
+    virtual:
+      enabled: true
   main:
     banner-mode: off
   datasource:
-    url: jdbc:sqlite:${DOCS_DATA_DIR:./data}/docs.db?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL
+    url: jdbc:sqlite:${DOCS_DATA_DIR:./data}/docs.db?foreign_keys=on&journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&transaction_mode=IMMEDIATE
     hikari:
       maximum-pool-size: 4
   flyway:
@@ -35,7 +42,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus needs the admin login (AuthSecurity); with auth mode none it is refused.
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 # The login is the hub's (hub-auth), so its settings keep the hub.* names; the values come from DOCS_* variables.
 hub:
@@ -46,6 +57,8 @@ hub:
     allowed-hosts: ${DOCS_ALLOWED_HOSTS:}
     allowed-hosts-variable: DOCS_ALLOWED_HOSTS
     secure-cookies: ${DOCS_SECURE_COOKIES:false}
+    # Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto are believed (see the hub's HUB_TRUSTED_PROXIES). Empty = none.
+    trusted-proxies: ${DOCS_TRUSTED_PROXIES:}
 
 docs:
   data-dir: ${DOCS_DATA_DIR:./data}
@@ -84,3 +97,13 @@ docs:
   backup:
     keep: 14
     cron: "0 40 3 * * *"
+    # Run after each backup (sh -c, with BACKUP_PATH set), e.g. restic or rclone to an encrypted remote. Nothing is bundled.
+    offbox-command: ${DOCS_BACKUP_OFFBOX_COMMAND:}
+    offbox-timeout: ${DOCS_BACKUP_OFFBOX_TIMEOUT:PT1H}
+
+logging:
+  # One JSON object per line in Elastic Common Schema, with request.id from the X-Request-Id filter. For plain text
+  # (local development) set DOCS_LOG_FORMAT to an empty value; the run-local scripts do.
+  structured:
+    format:
+      console: ${DOCS_LOG_FORMAT:ecs}

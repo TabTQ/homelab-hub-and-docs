@@ -5,11 +5,14 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { request } from "node:http";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { chromium } from "playwright-core";
 
-const DOCS = "http://127.0.0.1:3920", PUB = "http://127.0.0.1:3911", PUBPORT = 3921, PASS = "local-test-pass";
+const DOCS = "http://127.0.0.1:3920",
+  PUB = "http://127.0.0.1:3911",
+  PUBPORT = 3921,
+  PASS = "local-test-pass";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SHOTS = new URL("../../.scratch/e2e-shots/", import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
@@ -23,15 +26,46 @@ before(async () => {
     args: ["--no-sandbox", "--host-resolver-rules=MAP *.example.test 127.0.0.1"],
   });
 });
-after(async () => { await browser?.close(); });
+after(async () => {
+  await browser?.close();
+});
+
+// Pages a test leaves open are the ones it failed on (passing tests close theirs): each gets a screenshot, then closes.
+const openPages = new Set();
+let shotNo = 0;
+afterEach(async () => {
+  for (const p of openPages) {
+    if (!p.isClosed()) {
+      const shot = `${SHOTS}docs-failed-${String(++shotNo).padStart(3, "0")}.png`;
+      await p.screenshot({ path: shot, fullPage: true }).catch(() => {});
+      // What the page showed, in the log too (the screenshots are only in the run's artifact).
+      const text = await p
+        .locator("body")
+        .innerText({ timeout: 2000 })
+        .catch(() => "(no text)");
+      console.log(`  page left open: ${shot}\n  url: ${p.url()}\n  text: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
+      await p
+        .context()
+        .close()
+        .catch(() => {});
+    }
+  }
+  openPages.clear();
+});
 
 async function newPage(width = 1280, height = 900) {
   const ctx = await browser.newContext({ viewport: { width, height } });
   const page = await ctx.newPage();
+  openPages.add(page);
+  page.on("close", () => openPages.delete(page));
   page.setDefaultTimeout(20000);
-  page.on("console", (m) => { if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) problems.push(`console: ${m.text()}`); });
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) problems.push(`console: ${m.text()}`);
+  });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
-  page.on("response", (r) => { if (r.status() >= 500 || r.status() === 403) problems.push(`HTTP ${r.status()}: ${r.url()}`); });
+  page.on("response", (r) => {
+    if (r.status() >= 500 || r.status() === 403) problems.push(`HTTP ${r.status()}: ${r.url()}`);
+  });
   return page;
 }
 function expectNoProblems(allow = []) {
@@ -42,24 +76,35 @@ async function login(page) {
   await page.goto(DOCS + "/");
   await page.locator("#pw").fill(PASS);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.locator(".dx-bar .brand").waitFor();
+  await page.locator(".dx-bar").waitFor();
 }
 /** The editor API from inside the logged-in page (same session and CSRF cookie as the UI). */
 function apiIn(page, method, path, body) {
-  return page.evaluate(async ({ method, path, body }) => {
-    const t = document.cookie.split("; ").find((c) => c.startsWith("XSRF-TOKEN="))?.slice(11);
-    const r = await fetch("/api/admin/docs" + path, { method, headers: { "Content-Type": "application/json", ...(t ? { "X-XSRF-TOKEN": decodeURIComponent(t) } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body) });
-    const text = await r.text();
-    return { status: r.status, body: text ? JSON.parse(text) : null };
-  }, { method, path, body });
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const t = document.cookie
+        .split("; ")
+        .find((c) => c.startsWith("XSRF-TOKEN="))
+        ?.slice(11);
+      const r = await fetch("/api/admin/docs" + path, {
+        method,
+        headers: { "Content-Type": "application/json", ...(t ? { "X-XSRF-TOKEN": decodeURIComponent(t) } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await r.text();
+      return { status: r.status, body: text ? JSON.parse(text) : null };
+    },
+    { method, path, body },
+  );
 }
 /** GET on docs-public with a chosen Host header (what cloudflared sends). */
 function publicGet(host, path) {
   return new Promise((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port: PUBPORT, path, headers: { Host: host } }, (res) => {
       let data = "";
-      res.on("data", (c) => { data += c; });
+      res.on("data", (c) => {
+        data += c;
+      });
       res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
     });
     req.on("error", reject);
@@ -69,7 +114,8 @@ function publicGet(host, path) {
 
 // A minimal ZIP writer (deflate), so the test can build a webapp bundle without extra packages.
 function crc32(buf) {
-  let c, crc = 0xffffffff;
+  let c,
+    crc = 0xffffffff;
   for (let n = 0; n < buf.length; n++) {
     c = (crc ^ buf[n]) & 0xff;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -78,24 +124,43 @@ function crc32(buf) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 function zip(files) {
-  const locals = [], centrals = [];
+  const locals = [],
+    centrals = [];
   let offset = 0;
   for (const [name, content] of Object.entries(files)) {
-    const data = Buffer.from(content), comp = deflateRawSync(data), nameBuf = Buffer.from(name), crc = crc32(data);
+    const data = Buffer.from(content),
+      comp = deflateRawSync(data),
+      nameBuf = Buffer.from(name),
+      crc = crc32(data);
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(crc, 14); local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(comp.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
     const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(8, 10);
-    central.writeUInt32LE(crc, 16); central.writeUInt32LE(comp.length, 20); central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBuf.length, 28); central.writeUInt32LE(offset, 42);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(comp.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
     locals.push(local, nameBuf, comp);
     centrals.push(central, nameBuf);
     offset += 30 + nameBuf.length + comp.length;
   }
-  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10);
-  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  const cd = Buffer.concat(centrals),
+    end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, cd, end]);
 }
 
@@ -112,7 +177,10 @@ fetch("/api/admin/docs/tree", { credentials: "include" }).then(r => r.status).ca
 fetch("data/steps.json").then(r => r.json()).then(d => { document.getElementById("data").textContent = "data:" + d.steps; })
   .catch(e => { document.getElementById("data").textContent = "data:failed"; });
 `;
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 const ids = {};
 
@@ -128,7 +196,10 @@ describe("docs: sign in and the tree", () => {
     await page.locator("#pw").fill(PASS);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("button", { name: "Create the first page" }).waitFor();
-    assert.equal(await page.getByRole("link", { name: "← Hub" }).getAttribute("href"), "http://127.0.0.1:3910/");
+    assert.equal(
+      await page.getByRole("link", { name: "Hub", exact: true }).getAttribute("href"),
+      "http://127.0.0.1:3910/",
+    );
     const cookies = (await page.context().cookies()).map((c) => c.name);
     assert.ok(cookies.includes("DOCSSESSION") && !cookies.includes("HUBSESSION"), cookies.join(","));
     await page.close();
@@ -149,7 +220,11 @@ describe("docs: sign in and the tree", () => {
     for (const t of tree) ids[t.title] = t.id;
     // drop "Networking" onto the middle of "Homelab": it becomes a child
     await page.locator(".dx-node", { hasText: "Networking" }).dragTo(page.locator(".dx-node", { hasText: "Homelab" }));
-    await page.waitForFunction(async (id) => (await (await fetch("/api/admin/docs/tree")).json()).find((t) => t.id === id).parentId !== null, ids.Networking);
+    await page.waitForFunction(
+      async (a) =>
+        (await (await fetch("/api/admin/docs/tree")).json()).find((t) => t.id === a.id).parentId === a.parent,
+      { id: ids.Networking, parent: ids.Homelab },
+    );
     const after = (await apiIn(page, "GET", "/tree")).body;
     assert.equal(after.find((t) => t.id === ids.Networking).parentId, ids.Homelab);
     // Move to… (keyboard and phone path): "Router VLANs" under Networking
@@ -157,9 +232,17 @@ describe("docs: sign in and the tree", () => {
     await page.getByRole("menuitem", { name: "Move to…" }).click();
     await page.locator("#dx-parent").selectOption({ label: "  Networking" });
     await page.getByRole("button", { name: "Move", exact: true }).click();
-    await page.waitForFunction(async (a) => (await (await fetch("/api/admin/docs/tree")).json()).find((t) => t.id === a.id).parentId === a.parent, { id: ids["Router VLANs"], parent: ids.Networking });
+    await page.waitForFunction(
+      async (a) =>
+        (await (await fetch("/api/admin/docs/tree")).json()).find((t) => t.id === a.id).parentId === a.parent,
+      { id: ids["Router VLANs"], parent: ids.Networking },
+    );
     // the filter keeps ancestors of a match
-    await page.locator(".dx-node", { hasText: "Networking" }).locator("xpath=..").locator(".dx-node", { hasText: "Router VLANs" }).waitFor();
+    await page
+      .locator(".dx-node", { hasText: "Networking" })
+      .locator("xpath=..")
+      .locator(".dx-node", { hasText: "Router VLANs" })
+      .waitFor();
     await page.locator(".dx-filter").fill("vlans");
     assert.deepEqual(await page.locator(".dx-node .t").allInnerTexts(), ["Homelab", "Networking", "Router VLANs"]);
     await page.close();
@@ -192,13 +275,16 @@ describe("docs: editing", () => {
     await page.locator(".dx-mermaid-grid .pv img").waitFor({ timeout: 30000 });
     await page.locator(".dx-toolbar").getByRole("button", { name: "↗ Page" }).click();
     await page.locator(".dx-picklist button", { hasText: "Router VLANs" }).click();
-    await page.locator("input[type=file][accept^='image']").setInputFiles({ name: "net.png", mimeType: "image/png", buffer: PNG });
+    await page
+      .locator("input[type=file][accept^='image']")
+      .setInputFiles({ name: "net.png", mimeType: "image/png", buffer: PNG });
     await page.locator(".dx-prose .dx-figure img").waitFor();
     await page.getByRole("button", { name: "Save draft" }).first().click();
     await page.getByText(/Saved/).first().waitFor({ timeout: 30000 });
     const saved = (await apiIn(page, "GET", `/pages/${ids.Networking}`)).body.body;
     const types = JSON.stringify(saved);
-    for (const t of ["heading", "table", "callout", "mermaid", "pageLink", "image"]) assert.ok(types.includes(`"type":"${t}"`), `${t} saved`);
+    for (const t of ["heading", "table", "callout", "mermaid", "pageLink", "image"])
+      assert.ok(types.includes(`"type":"${t}"`), `${t} saved`);
     assert.match(types, /"lightSvg":"[0-9a-f]{64}"/, "the diagram was rendered to an SVG on save");
     // reading view
     await page.getByRole("button", { name: "Done" }).click();
@@ -237,8 +323,15 @@ describe("docs: webapp pages", () => {
     const created = await apiIn(page, "POST", "/pages", { title: "Request flow", kind: "webapp" });
     ids.Flow = created.body.id;
     await page.goto(`${DOCS}/#/p/${ids.Flow}`);
-    await page.locator("input[type=file][accept='.html,.htm,.zip']").setInputFiles({ name: "app.zip", mimeType: "application/zip",
-      buffer: zip({ "flow/index.html": APP_HTML, "flow/app.js": APP_JS, "flow/data/steps.json": JSON.stringify({ steps: 4 }) }) });
+    await page.locator("input[type=file][accept='.html,.htm,.zip']").setInputFiles({
+      name: "app.zip",
+      mimeType: "application/zip",
+      buffer: zip({
+        "flow/index.html": APP_HTML,
+        "flow/app.js": APP_JS,
+        "flow/data/steps.json": JSON.stringify({ steps: 4 }),
+      }),
+    });
     await page.locator(".dx-bundles td", { hasText: "b1" }).waitFor();
     const frame = page.frameLocator(".dx-previewbox iframe");
     await frame.locator("#api").filter({ hasText: /api:/ }).waitFor();
@@ -261,7 +354,8 @@ describe("docs: publishing", () => {
     await page.getByText("t1.example.test is free").waitFor();
     await page.locator(".dx-check", { hasText: "Router VLANs" }).filter({ hasText: "plain text" }).waitFor();
     await page.getByRole("button", { name: /^Publish v/ }).click();
-    await page.locator(".dx-meta .dx-pill.pub").waitFor();
+    // a page's publish state is in its status panel beside the text (.dx-meta is only on webapp pages)
+    await page.getByRole("complementary", { name: "Page status" }).locator(".state", { hasText: "Live" }).waitFor();
 
     const pub = await newPage();
     await pub.goto(`http://t1.example.test:${PUBPORT}/`);
@@ -310,7 +404,7 @@ describe("docs: publishing", () => {
     await page.locator(".dx-diff").waitFor();
     await page.goto(`${DOCS}/#/p/${ids.Networking}/publish`);
     await page.getByRole("button", { name: "Unpublish" }).click();
-    await page.locator(".dx-meta .dx-pill", { hasText: "internal" }).waitFor();
+    await page.getByRole("complementary", { name: "Page status" }).locator(".state", { hasText: "Internal" }).waitFor();
     assert.equal((await publicGet("t1.example.test", "/api/public/page")).status, 404);
     await page.close();
     expectNoProblems();
@@ -338,7 +432,8 @@ describe("public portfolio", () => {
     const page = await newPage();
     await page.goto(PUB + "/");
     await page.getByRole("heading", { level: 1, name: "Tabish Tariq" }).waitFor();
-    for (const s of ["About", "Experience", "Projects", "Education", "Homelab", "Contact"]) await page.locator(`#${s.toLowerCase()} h2`).first().waitFor();
+    for (const s of ["About", "Experience", "Projects", "Education", "Homelab", "Contact"])
+      await page.locator(`#${s.toLowerCase()} h2`).first().waitFor();
     assert.equal(await page.locator("#experience article.card").count(), 3);
     assert.ok((await page.locator("#homelab article.dev").count()) >= 3);
     assert.equal(await page.getByRole("button", { name: /Edit/ }).count(), 0, "no edit buttons on the public site");
@@ -350,11 +445,18 @@ describe("public portfolio", () => {
     const page = await newPage();
     await page.goto(PUB + "/");
     await page.getByLabel("Search skills or page text").fill("Docker");
-    await page.locator(".panel").getByRole("button", { name: /^Docker \/ Compose/ }).first().click();
+    await page
+      .locator(".panel")
+      .getByRole("button", { name: /^Docker \/ Compose/ })
+      .first()
+      .click();
     await page.getByText("Showing what matches").waitFor();
     assert.ok((await page.locator("#experience article.card").count()) === 0, "no role uses Docker, so none are shown");
     assert.ok((await page.locator("#homelab article.dev").count()) >= 1);
-    assert.ok((await page.locator(".subnav a", { hasText: "Homelab" }).locator(".n").count()) === 1, "section nav shows the count");
+    assert.ok(
+      (await page.locator(".subnav a", { hasText: "Homelab" }).locator(".n").count()) === 1,
+      "section nav shows the count",
+    );
     await page.getByRole("button", { name: "Clear all" }).click();
     await page.getByLabel("Search skills or page text").fill("");
     assert.equal(await page.locator("#experience article.card").count(), 3);
@@ -377,14 +479,18 @@ describe("public portfolio", () => {
     await page.goto(PUB + "/");
     await page.getByRole("button", { name: "Match all" }).waitFor();
     await page.getByLabel("Search skills or page text").fill("Redshift");
-    await page.locator(".panel").getByRole("button", { name: /^Redshift/ }).first().click();
+    await page
+      .locator(".panel")
+      .getByRole("button", { name: /^Redshift/ })
+      .first()
+      .click();
     await page.getByRole("button", { name: "Dim others" }).click();
     assert.equal(await page.locator("#experience article.card").count(), 3);
     assert.ok((await page.locator("#experience article.card.dim").count()) >= 0);
     await page.getByRole("button", { name: "Collapse skill filter" }).click();
-    assert.ok(await page.locator(".page.collapsed").count() === 1);
+    assert.ok((await page.locator(".page.collapsed").count()) === 1);
     await page.reload();
-    assert.ok(await page.locator(".page.collapsed").count() === 1, "collapsed state survives a reload");
+    assert.ok((await page.locator(".page.collapsed").count()) === 1, "collapsed state survives a reload");
     await page.close();
     expectNoProblems();
   });
@@ -404,8 +510,20 @@ describe("public portfolio", () => {
   });
 
   test("nothing internal is reachable through the public port", async () => {
-    for (const [method, path] of [["GET", "/api/admin/config"], ["GET", "/api/dashboard"], ["GET", "/api/status"], ["POST", "/api/actions/wake-test/prepare"],
-      ["GET", "/wake/mac/AA:BB:CC:DD:EE:FF"], ["GET", "/toggle/pve/lxc/100"], ["GET", "/node/pve/shutdown"], ["GET", "/api/portfolio"], ["GET", "/actuator/env"], ["GET", "/api/admin/portfolio/schema"], ["GET", "/api/admin/docs/tree"], ["POST", "/api/admin/portfolio/republish"]]) {
+    for (const [method, path] of [
+      ["GET", "/api/admin/config"],
+      ["GET", "/api/dashboard"],
+      ["GET", "/api/status"],
+      ["POST", "/api/actions/wake-test/prepare"],
+      ["GET", "/wake/mac/AA:BB:CC:DD:EE:FF"],
+      ["GET", "/toggle/pve/lxc/100"],
+      ["GET", "/node/pve/shutdown"],
+      ["GET", "/api/portfolio"],
+      ["GET", "/actuator/env"],
+      ["GET", "/api/admin/portfolio/schema"],
+      ["GET", "/api/admin/docs/tree"],
+      ["POST", "/api/admin/portfolio/republish"],
+    ]) {
       const r = await fetch(PUB + path, { method });
       assert.ok([404, 405].includes(r.status), `${method} ${path} answered ${r.status}`);
     }
@@ -456,7 +574,10 @@ describe("portfolio editing", () => {
     await drawer.locator("#f-duration").fill("now");
     await drawer.locator("#f-summary").fill("S");
     await drawer.getByRole("button", { name: "Save", exact: true }).click();
-    await drawer.getByText(/lower-case letters/i).first().waitFor();
+    await drawer
+      .getByText(/lower-case letters/i)
+      .first()
+      .waitFor();
     assert.equal(await page.locator("#experience article.card").count(), 3, "nothing was added");
     await drawer.getByRole("button", { name: "Cancel" }).click();
     await page.close();
@@ -473,7 +594,10 @@ describe("portfolio editing", () => {
     await drawer.getByLabel("Docker / Compose").check();
     await drawer.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText(/Saved and published/).waitFor();
-    await page.locator("#experience article", { hasText: "System Engineer" }).getByRole("button", { name: "Docker / Compose" }).waitFor();
+    await page
+      .locator("#experience article", { hasText: "System Engineer" })
+      .getByRole("button", { name: "Docker / Compose" })
+      .waitFor();
     await page.close();
     expectNoProblems();
   });
@@ -490,7 +614,10 @@ describe("portfolio editing", () => {
     await drawer.locator("#f-date").fill("2026");
     await drawer.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Temporary E2E certificate").waitFor();
-    await page.locator("#education li", { hasText: "Temporary E2E certificate" }).getByRole("button", { name: "Edit" }).click();
+    await page
+      .locator("#education li", { hasText: "Temporary E2E certificate" })
+      .getByRole("button", { name: "Edit" })
+      .click();
     drawer = page.getByRole("dialog", { name: /Edit education/i });
     await drawer.getByRole("button", { name: "Delete…" }).click();
     await drawer.getByText("Nothing else depends on it.").waitFor();
@@ -500,7 +627,6 @@ describe("portfolio editing", () => {
     expectNoProblems();
   });
 });
-
 
 describe("portfolio: slugs", () => {
   test("the slug is suggested from the title, and a wrong one is explained and can be fixed in one click", async () => {
@@ -517,7 +643,11 @@ describe("portfolio: slugs", () => {
     assert.equal(await drawer.locator("#f-slug").inputValue(), "bad-slug-1");
     assert.equal(await drawer.getByText(/Not a valid slug/).count(), 0);
     await drawer.locator("#f-title").fill("Something else");
-    assert.equal(await drawer.locator("#f-slug").inputValue(), "bad-slug-1", "a slug the user typed is never overwritten");
+    assert.equal(
+      await drawer.locator("#f-slug").inputValue(),
+      "bad-slug-1",
+      "a slug the user typed is never overwritten",
+    );
     await drawer.getByRole("button", { name: "Cancel" }).click();
     await page.close();
     expectNoProblems();
@@ -525,21 +655,32 @@ describe("portfolio: slugs", () => {
 });
 
 describe("portfolio: layout at real screen sizes", () => {
-  for (const [w, h] of [[390, 900], [1280, 900], [1920, 1080], [2560, 1300]]) {
+  for (const [w, h] of [
+    [390, 900],
+    [1280, 900],
+    [1920, 1080],
+    [2560, 1300],
+  ]) {
     test(`no horizontal scrolling and no errors at ${w}px (public portfolio and the editor in Docs)`, async () => {
       const page = await newPage(w, h);
       await page.goto(PUB + "/");
       await page.getByRole("heading", { level: 1, name: "Tabish Tariq" }).waitFor();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${SHOTS}public-${w}.png`, fullPage: false });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `public page overflows horizontally at ${w}px`);
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        `public page overflows horizontally at ${w}px`,
+      );
 
       await login(page);
       await page.goto(DOCS + "/#/portfolio");
       await page.getByText("Editing view.").waitFor();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${SHOTS}portfolio-edit-${w}.png` });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `portfolio editor overflows at ${w}px`);
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        `portfolio editor overflows at ${w}px`,
+      );
       await page.close();
       expectNoProblems();
     });
@@ -564,13 +705,19 @@ describe("portfolio: header, link and route inside Docs", () => {
   test("Docs links to the portfolio editor, the editor links to the public site, and the Docs pages UI is untouched", async () => {
     const page = await newPage();
     await login(page);
-    assert.equal(await page.getByRole("link", { name: "Portfolio", exact: true }).first().getAttribute("href"), "#/portfolio");
+    assert.equal(
+      await page.getByRole("link", { name: "Portfolio", exact: true }).first().getAttribute("href"),
+      "#/portfolio",
+    );
     await page.getByRole("link", { name: "Portfolio", exact: true }).first().click();
     await page.getByText("Editing view.").waitFor();
     assert.equal(await page.getByRole("link", { name: "Open public site" }).getAttribute("href"), PUB + "/");
-    assert.equal(await page.getByRole("link", { name: "← Hub" }).getAttribute("href"), "http://127.0.0.1:3910/");
+    assert.equal(
+      await page.getByRole("link", { name: "Hub", exact: true }).getAttribute("href"),
+      "http://127.0.0.1:3910/",
+    );
     await page.getByRole("link", { name: "Pages", exact: true }).click();
-    await page.locator(".dx-bar .brand").waitFor();
+    await page.locator(".dx-bar").waitFor();
     assert.equal(await page.evaluate(async () => (await fetch("/api/admin/portfolio/schema")).status), 200);
     await page.close();
     expectNoProblems();
@@ -580,10 +727,19 @@ describe("portfolio: header, link and route inside Docs", () => {
 describe("independence: stopping docs-internal keeps both public sites online", () => {
   const PIDS = new URL("../../.scratch/docs-e2e/pids", import.meta.url).pathname;
   const START = new URL("../../.scratch/docs-e2e/start-internal.sh", import.meta.url).pathname;
-  const up = async (url) => { try { return (await fetch(url, { signal: AbortSignal.timeout(2000) })).status; } catch { return 0; } };
+  const up = async (url) => {
+    try {
+      return (await fetch(url, { signal: AbortSignal.timeout(2000) })).status;
+    } catch {
+      return 0;
+    }
+  };
   async function waitFor(fn, what, ms = 60000) {
     const t0 = Date.now();
-    while (Date.now() - t0 < ms) { if (await fn()) return; await sleep(500); }
+    while (Date.now() - t0 < ms) {
+      if (await fn()) return;
+      await sleep(500);
+    }
     throw new Error("timed out waiting for " + what);
   }
 
@@ -599,7 +755,11 @@ describe("independence: stopping docs-internal keeps both public sites online", 
     await page.goto(PUB + "/");
     await page.getByRole("heading", { level: 1, name: "Tabish Tariq" }).waitFor();
     assert.equal(await up(PUB + "/api/public/health"), 200);
-    assert.equal((await publicGet("flow.example.test", "/")).status, 200, "public Docs page still served by docs-public");
+    assert.equal(
+      (await publicGet("flow.example.test", "/")).status,
+      200,
+      "public Docs page still served by docs-public",
+    );
     assert.equal(await up(`http://127.0.0.1:${PUBPORT}/api/public/health`), 200);
     await page.close();
     expectNoProblems();

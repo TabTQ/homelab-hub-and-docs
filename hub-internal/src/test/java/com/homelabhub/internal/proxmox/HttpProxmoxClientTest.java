@@ -80,14 +80,15 @@ class HttpProxmoxClientTest {
     }
 
     @Test
-    void statusErrorMessageMatchesTheLegacyWording() {
+    void statusErrorMessageMatchesTheLegacyWordingWithoutTheUpstreamBody() {
         String body = "{\"message\":\"Configuration file 'nodes/pve/lxc/99999.conf' does not exist\\n\",\"data\":null}";
         server.stubFor(get(anyUrl()).willReturn(serverError().withBody(body)));
 
         assertThatThrownBy(() -> pinned().guestStatus("pve", GuestType.LXC, 99999))
                 .isInstanceOfSatisfying(ProxmoxException.class, e -> {
                     assertThat(e.kind()).isEqualTo(ProxmoxException.Kind.HTTP_ERROR);
-                    assertThat(e.getMessage()).isEqualTo("Failed to get status for LXC99999 on node pve. HTTP 500: " + body);
+                    // Suggestion 1: the message reaches open legacy callers, so Proxmox's own body stays in the server log.
+                    assertThat(e.getMessage()).isEqualTo("Failed to get status for LXC99999 on node pve. HTTP 500");
                 });
     }
 
@@ -124,11 +125,11 @@ class HttpProxmoxClientTest {
     }
 
     @Test
-    void guestActionFailureMessageMatchesTheLegacyWording() {
+    void guestActionFailureMessageMatchesTheLegacyWordingWithoutTheUpstreamBody() {
         server.stubFor(post(anyUrl()).willReturn(serverError().withBody("boom")));
         assertThatThrownBy(() -> pinned().guestAction("pve", GuestType.QEMU, 7, "start"))
                 .isInstanceOfSatisfying(ProxmoxException.class,
-                        e -> assertThat(e.getMessage()).isEqualTo("Failed to start QEMU7 on node pve. HTTP 500: boom"));
+                        e -> assertThat(e.getMessage()).isEqualTo("Failed to start QEMU7 on node pve. HTTP 500"));
     }
 
     @Test
@@ -151,7 +152,7 @@ class HttpProxmoxClientTest {
         server.stubFor(post(anyUrl()).willReturn(status(403).withBody("nope")));
         assertThatThrownBy(() -> pinned().nodeCommand("pve", "reboot"))
                 .isInstanceOfSatisfying(ProxmoxException.class, e -> {
-                    assertThat(e.getMessage()).isEqualTo("Failed to reboot node pve. HTTP 403: nope");
+                    assertThat(e.getMessage()).isEqualTo("Failed to reboot node pve. HTTP 403");
                     assertThat(e.kind()).isEqualTo(ProxmoxException.Kind.UNAUTHORIZED);
                 });
     }
