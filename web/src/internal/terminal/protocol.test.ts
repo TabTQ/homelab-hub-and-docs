@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { authMessage, closeText, duration, elapsed, inputMessages, parseDetail, parseServerMessage, resizeMessage, socketUrl } from "./protocol";
+import {
+  authMessage,
+  closeText,
+  duration,
+  elapsed,
+  inputMessages,
+  parseDetail,
+  parseServerMessage,
+  resizeMessage,
+  socketUrl,
+} from "./protocol";
 
 describe("messages to the server", () => {
   it("builds auth and resize messages", () => {
@@ -26,14 +36,35 @@ describe("messages to the server", () => {
 
 describe("parseServerMessage", () => {
   it("parses the known frames", () => {
-    expect(parseServerMessage('{"type":"ready","host":"pi","label":"Pi","user":"hubshell"}')).toEqual({ type: "ready", host: "pi", label: "Pi", user: "hubshell" });
+    expect(parseServerMessage('{"type":"ready","host":"pi","label":"Pi","user":"hubshell"}')).toEqual({
+      type: "ready",
+      host: "pi",
+      label: "Pi",
+      user: "hubshell",
+    });
     expect(parseServerMessage('{"type":"warn","secondsLeft":60}')).toEqual({ type: "warn", secondsLeft: 60 });
-    expect(parseServerMessage('{"type":"exit","reason":"idle","message":"bye"}')).toEqual({ type: "exit", reason: "idle", message: "bye" });
-    expect(parseServerMessage('{"type":"exit","reason":"closed","message":"m","exitCode":3}')).toMatchObject({ exitCode: 3 });
+    expect(parseServerMessage('{"type":"exit","reason":"idle","message":"bye"}')).toEqual({
+      type: "exit",
+      reason: "idle",
+      message: "bye",
+    });
+    expect(parseServerMessage('{"type":"exit","reason":"closed","message":"m","exitCode":3}')).toMatchObject({
+      exitCode: 3,
+    });
     expect(parseServerMessage('{"type":"pong"}')).toEqual({ type: "pong" });
   });
   it("ignores malformed or unknown frames", () => {
-    for (const bad of ["", "nope", "null", "[]", "42", '{"type":1}', '{"type":"warn"}', '{"type":"ready"}', '{"type":"future"}']) {
+    for (const bad of [
+      "",
+      "nope",
+      "null",
+      "[]",
+      "42",
+      '{"type":1}',
+      '{"type":"warn"}',
+      '{"type":"ready"}',
+      '{"type":"future"}',
+    ]) {
       expect(parseServerMessage(bad)).toBeNull();
     }
   });
@@ -45,8 +76,12 @@ describe("helpers", () => {
     expect(closeText(1006)).toContain("lost");
   });
   it("uses wss on https", () => {
-    expect(socketUrl({ protocol: "https:", host: "pi.example.ts.net" })).toBe("wss://pi.example.ts.net/api/admin/terminal/ws");
-    expect(socketUrl({ protocol: "http:", host: "192.168.1.5:3010" })).toBe("ws://192.168.1.5:3010/api/admin/terminal/ws");
+    expect(socketUrl({ protocol: "https:", host: "pi.example.ts.net" })).toBe(
+      "wss://pi.example.ts.net/api/admin/terminal/ws",
+    );
+    expect(socketUrl({ protocol: "http:", host: "192.168.1.5:3010" })).toBe(
+      "ws://192.168.1.5:3010/api/admin/terminal/ws",
+    );
   });
   it("formats elapsed time", () => {
     expect(elapsed(0)).toBe("0:00");
@@ -62,7 +97,11 @@ describe("helpers", () => {
     expect(duration(90)).toBe("2 minutes");
   });
   it("reads audit details", () => {
-    expect(parseDetail("session=ab reason=idle duration_s=12")).toEqual({ session: "ab", reason: "idle", duration_s: "12" });
+    expect(parseDetail("session=ab reason=idle duration_s=12")).toEqual({
+      session: "ab",
+      reason: "idle",
+      duration_s: "12",
+    });
     expect(parseDetail(null)).toEqual({});
   });
 });

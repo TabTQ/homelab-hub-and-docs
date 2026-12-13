@@ -7,16 +7,69 @@ import { coreSkills } from "./screens/CharacterScreen";
 import { parseTab } from "./context";
 
 const data = {
-  profile: { name: "Ada Test", title: "Engineer", tagline: "Pipelines", location: "Here", status: "remote", bio: ["Hi"], socials: { github: "https://github.com/x" }, stats: [{ value: "4+", label: "Years", sub: "" }], skills: [], t: "" },
-  experience: [], projects: [{ id: "p1", dbId: 1, kind: "flagship", title: "Proj One", description: "d", repo: null, live: null, type: null, skills: ["Py"], tags: [], t: "proj" }],
-  education: [], homelab: [],
-  skills: [{ id: 1, name: "G", icon: "", skills: [{ id: 1, l: "Py", n: 5 }, { id: 2, l: "Go", n: 0 }, { id: 3, l: "Sql", n: 2 }] }],
+  profile: {
+    name: "Ada Test",
+    title: "Engineer",
+    tagline: "Pipelines",
+    location: "Here",
+    status: "remote",
+    bio: ["Hi"],
+    socials: { github: "https://github.com/x" },
+    stats: [{ value: "4+", label: "Years", sub: "" }],
+    skills: [],
+    t: "",
+  },
+  experience: [],
+  projects: [
+    {
+      id: "p1",
+      dbId: 1,
+      kind: "flagship",
+      title: "Proj One",
+      description: "d",
+      repo: null,
+      live: null,
+      type: null,
+      skills: ["Py"],
+      tags: [],
+      t: "proj",
+    },
+  ],
+  education: [],
+  homelab: [],
+  skills: [
+    {
+      id: 1,
+      name: "G",
+      icon: "",
+      skills: [
+        { id: 1, l: "Py", n: 5 },
+        { id: 2, l: "Go", n: 0 },
+        { id: 3, l: "Sql", n: 2 },
+      ],
+    },
+  ],
 } as unknown as Portfolio;
 
-vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  },
+);
 window.scrollTo = () => {};
-const mount = () => render(<ToastProvider><PortfolioShell data={data} /></ToastProvider>);
-afterEach(() => { location.hash = ""; vi.useRealTimers(); });
+const mount = () =>
+  render(
+    <ToastProvider>
+      <PortfolioShell data={data} />
+    </ToastProvider>,
+  );
+afterEach(() => {
+  location.hash = "";
+  vi.useRealTimers();
+});
 
 describe("portfolio shell", () => {
   it("parses hash routes and defaults to character", () => {
@@ -55,7 +108,10 @@ describe("portfolio shell", () => {
     mount();
     fireEvent.click(screen.getByTitle(/Py: 5 linked/));
     // jsdom does not follow hash links, so move to the summary by hand; the filter is what is under test
-    act(() => { location.hash = "#/summary"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
+    act(() => {
+      location.hash = "#/summary";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
     expect(screen.getAllByText("Py").length).toBeGreaterThan(0);
     expect(screen.getByRole("status").textContent).toContain("Showing what matches");
   });

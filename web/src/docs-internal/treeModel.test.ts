@@ -1,15 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, dropPlacement, filterTree, parentChoices, pathTitle, stepPlacement, visibleOrder, type TreeItem } from "./treeModel";
+import {
+  buildTree,
+  dropPlacement,
+  filterTree,
+  parentChoices,
+  pathTitle,
+  stepPlacement,
+  visibleOrder,
+  type TreeItem,
+} from "./treeModel";
 
-const t = (id: number, parentId: number | null, position: number, title: string): TreeItem =>
-  ({ id, parentId, position, title, kind: "rich", publicHost: null, state: "internal" });
+const t = (id: number, parentId: number | null, position: number, title: string): TreeItem => ({
+  id,
+  parentId,
+  position,
+  title,
+  kind: "rich",
+  publicHost: null,
+  state: "internal",
+});
 
 //  1 Homelab
 //    2 Networking
 //      4 Tunnel
 //    3 Services
 //  5 Notes
-const items = [t(1, null, 0, "Homelab"), t(5, null, 1, "Notes"), t(2, 1, 0, "Networking"), t(3, 1, 1, "Services"), t(4, 2, 0, "Cloudflare tunnel")];
+const items = [
+  t(1, null, 0, "Homelab"),
+  t(5, null, 1, "Notes"),
+  t(2, 1, 0, "Networking"),
+  t(3, 1, 1, "Services"),
+  t(4, 2, 0, "Cloudflare tunnel"),
+];
 
 describe("tree model", () => {
   it("builds the nested tree in order", () => {

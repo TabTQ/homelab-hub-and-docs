@@ -5,32 +5,133 @@ import type { Portfolio, ResourceSchema } from "../types";
 import { PortfolioContext, usePortfolio, type PortfolioContextValue } from "./context";
 import { PortfolioShell } from "./PortfolioShell";
 
-const dev = { dbId: 7, id: "proxmox", key: "proxmox", cat: "proxmox", name: "Node One", ip: null, summary: "sum", url: null, hw: [{ component: "CPU", spec: "4 cores" }], skills: [], t: "node",
-  containers: [{ dbId: 11, id: "lxc-100", name: "Box", ip: null, purpose: "Web", res: "2C", status: "Active", skills: [], t: "box" }],
+const dev = {
+  dbId: 7,
+  id: "proxmox",
+  key: "proxmox",
+  cat: "proxmox",
+  name: "Node One",
+  ip: null,
+  summary: "sum",
+  url: null,
+  hw: [{ component: "CPU", spec: "4 cores" }],
+  skills: [],
+  t: "node",
+  containers: [
+    {
+      dbId: 11,
+      id: "lxc-100",
+      name: "Box",
+      ip: null,
+      purpose: "Web",
+      res: "2C",
+      status: "Active",
+      skills: [],
+      t: "box",
+    },
+  ],
   services: [{ dbId: 12, id: "s1", name: "Svc", ct: null, port: "80", fn: "Serve", skills: [], t: "svc" }],
-  network: [{ dbId: 13, id: "n1", type: "vlan", name: "Lan", spec: { subnet: "10.0.0.0/24" }, skills: [], t: "lan" }] };
+  network: [{ dbId: 13, id: "n1", type: "vlan", name: "Lan", spec: { subnet: "10.0.0.0/24" }, skills: [], t: "lan" }],
+};
 const data = {
-  profile: { name: "Ada Test", title: "Engineer", tagline: "Pipelines", location: "Here", status: "remote", bio: ["Bio"], email: "a@example.com", socials: {}, stats: [{ value: "4+", label: "Years", sub: "" }], skills: [], t: "" },
-  experience: [{ id: "e1", dbId: 5, role: "Consultant", company: "Acme", client: null, duration: "2024 - Present", location: null, summary: "s", highlights: ["h"], skills: ["Py"], tags: [], t: "" }],
-  projects: [{ id: "p1", dbId: 9, kind: "flagship", title: "Alpha", description: "d", repo: null, live: null, type: "Data", skills: ["Py"], tags: [], t: "" }],
-  education: [{ id: "d1", dbId: 3, type: "Degree", title: "BTech", inst: "Uni", date: "2020", desc: null, url: null, skills: [], t: "" }],
+  profile: {
+    name: "Ada Test",
+    title: "Engineer",
+    tagline: "Pipelines",
+    location: "Here",
+    status: "remote",
+    bio: ["Bio"],
+    email: "a@example.com",
+    socials: {},
+    stats: [{ value: "4+", label: "Years", sub: "" }],
+    skills: [],
+    t: "",
+  },
+  experience: [
+    {
+      id: "e1",
+      dbId: 5,
+      role: "Consultant",
+      company: "Acme",
+      client: null,
+      duration: "2024 - Present",
+      location: null,
+      summary: "s",
+      highlights: ["h"],
+      skills: ["Py"],
+      tags: [],
+      t: "",
+    },
+  ],
+  projects: [
+    {
+      id: "p1",
+      dbId: 9,
+      kind: "flagship",
+      title: "Alpha",
+      description: "d",
+      repo: null,
+      live: null,
+      type: "Data",
+      skills: ["Py"],
+      tags: [],
+      t: "",
+    },
+  ],
+  education: [
+    {
+      id: "d1",
+      dbId: 3,
+      type: "Degree",
+      title: "BTech",
+      inst: "Uni",
+      date: "2020",
+      desc: null,
+      url: null,
+      skills: [],
+      t: "",
+    },
+  ],
   homelab: [dev],
   skills: [{ id: 4, name: "Langs", icon: "", skills: [{ id: 21, l: "Py", n: 3 }] }],
 } as unknown as Portfolio;
 
-vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  },
+);
 window.scrollTo = () => {};
 const make = () => ({ onEdit: vi.fn(), onAdd: vi.fn() });
-const mount = (edit?: ReturnType<typeof make>) => render(<ToastProvider><PortfolioShell data={data} edit={edit} /></ToastProvider>);
+const mount = (edit?: ReturnType<typeof make>) =>
+  render(
+    <ToastProvider>
+      <PortfolioShell data={data} edit={edit} />
+    </ToastProvider>,
+  );
 const tab = (name: string) => fireEvent.click(screen.getByRole("link", { name }));
-const editButtons = () => screen.queryAllByRole("button", { name: /^(Edit|Add) / }).filter((b) => b.classList.contains("ed-btn") || b.classList.contains("ed-add"));
-beforeEach(() => { location.hash = ""; });
-afterEach(() => { location.hash = ""; });
+const editButtons = () =>
+  screen
+    .queryAllByRole("button", { name: /^(Edit|Add) / })
+    .filter((b) => b.classList.contains("ed-btn") || b.classList.contains("ed-add"));
+beforeEach(() => {
+  location.hash = "";
+});
+afterEach(() => {
+  location.hash = "";
+});
 
 describe("edit hooks in the context", () => {
   it("exposes edit to the screens", () => {
     const edit = make();
-    const wrap = ({ children }: { children: React.ReactNode }) => <PortfolioContext.Provider value={{ data, edit } as unknown as PortfolioContextValue}>{children}</PortfolioContext.Provider>;
+    const wrap = ({ children }: { children: React.ReactNode }) => (
+      <PortfolioContext.Provider value={{ data, edit } as unknown as PortfolioContextValue}>
+        {children}
+      </PortfolioContext.Provider>
+    );
     const { result } = renderHook(() => usePortfolio(), { wrapper: wrap });
     expect(result.current.edit).toBe(edit);
   });
@@ -40,7 +141,10 @@ describe("public shell", () => {
   it("shows no edit buttons on any tab", () => {
     mount();
     for (const t of ["Character", "Skills", "Quests", "Inventory", "World", "Codex"]) {
-      act(() => { location.hash = `#/${t.toLowerCase()}`; window.dispatchEvent(new HashChangeEvent("hashchange")); });
+      act(() => {
+        location.hash = `#/${t.toLowerCase()}`;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
       expect(editButtons(), t).toHaveLength(0);
     }
   });
@@ -122,15 +226,35 @@ describe("edit mode", () => {
 
 describe("PortfolioAdmin", () => {
   it("renders the tabbed shell and opens the drawer for a chosen resource", async () => {
-    const schema: ResourceSchema[] = [{ path: "profile", title: "Profile", singleton: true, parent: null, skills: false, tags: false, fields: [{ api: "name", label: "Name", type: "text", required: true, max: 100, allowed: [], help: null }] }];
+    const schema: ResourceSchema[] = [
+      {
+        path: "profile",
+        title: "Profile",
+        singleton: true,
+        parent: null,
+        skills: false,
+        tags: false,
+        fields: [{ api: "name", label: "Name", type: "text", required: true, max: 100, allowed: [], help: null }],
+      },
+    ];
     vi.resetModules();
     vi.doMock("../api", () => ({
       ApiError: class extends Error {},
-      api: vi.fn(async (path: string) => (path === "/api/portfolio" ? data : path.endsWith("/schema") ? schema : { upToDate: true, lastPublished: null, lastError: null })),
+      api: vi.fn(async (path: string) =>
+        path === "/api/portfolio"
+          ? data
+          : path.endsWith("/schema")
+            ? schema
+            : { upToDate: true, lastPublished: null, lastError: null },
+      ),
       apiWithHeaders: vi.fn(async () => ({ data: { id: 1, version: 1, name: "Ada Test" }, headers: new Headers() })),
     }));
     const { PortfolioAdmin } = await import("./PortfolioAdmin");
-    render(<ToastProvider><PortfolioAdmin header={<div>Docs header</div>} onUnauthorized={() => {}} extraPalette={[]} /></ToastProvider>);
+    render(
+      <ToastProvider>
+        <PortfolioAdmin header={<div>Docs header</div>} onUnauthorized={() => {}} extraPalette={[]} />
+      </ToastProvider>,
+    );
     await waitFor(() => screen.getByRole("button", { name: "Edit profile" }));
     expect(screen.getByText("Docs header")).toBeTruthy();
     expect(screen.getByRole("note", { name: "How editing works" })).toBeTruthy();

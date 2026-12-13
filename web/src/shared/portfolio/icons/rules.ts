@@ -2,7 +2,11 @@
 export type Rule = [RegExp, string];
 
 /** Lower case, with anything but letters, digits and + # turned into single spaces. */
-export const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim()} `;
+export const norm = (s: string) =>
+  ` ${s
+    .toLowerCase()
+    .replace(/[^a-z0-9+#]+/g, " ")
+    .trim()} `;
 
 export const SKILL_RULES: Rule[] = [
   [/ pyspark | spark /, "spark"],

@@ -1,6 +1,19 @@
 // Month and date helpers for the Budget page. English names only (the owner asked for English), no Intl needed.
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -9,7 +22,8 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 export function parseMonth(s: string | null | undefined): string | null {
   const m = MONTH_RE.exec((s ?? "").trim());
   if (!m) return null;
-  const y = Number(m[1]), mo = Number(m[2]);
+  const y = Number(m[1]),
+    mo = Number(m[2]);
   if (mo < 1 || mo > 12 || y < 2000 || y > 2100) return null;
   return `${m[1]}-${m[2]}`;
 }
@@ -17,7 +31,9 @@ export function parseMonth(s: string | null | undefined): string | null {
 export function isDate(s: string): boolean {
   const m = DATE_RE.exec(s);
   if (!m) return false;
-  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const y = Number(m[1]),
+    mo = Number(m[2]),
+    d = Number(m[3]);
   return y >= 2000 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= daysIn(`${m[1]}-${m[2]}`);
 }
 

@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentTheme } from "./theme";
 
 describe("currentTheme", () => {
-  afterEach(() => { document.documentElement.removeAttribute("data-theme"); vi.unstubAllGlobals(); });
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-theme");
+    vi.unstubAllGlobals();
+  });
 
   it("treats a missing attribute as Stone (dark)", () => {
     document.documentElement.removeAttribute("data-theme");

@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { addAction, addMachine, addService, formatYaml, listActions, listMachines, listGroups, listServices, removeAction, removeService, slugId } from "./yamlEdit";
+import {
+  addAction,
+  addMachine,
+  addService,
+  formatYaml,
+  listActions,
+  listMachines,
+  listGroups,
+  listServices,
+  removeAction,
+  removeService,
+  slugId,
+} from "./yamlEdit";
 
 const BASE = `# My homelab
 version: 1
@@ -19,7 +31,12 @@ pinned: []
 
 describe("addService", () => {
   it("keeps every comment and adds the item to the right group", () => {
-    const out = addService(BASE, { group: "Servers", name: "Portainer", href: "http://192.168.10.101:9000/", status: { kind: "tcp", target: "192.168.10.101:9000" } }).text;
+    const out = addService(BASE, {
+      group: "Servers",
+      name: "Portainer",
+      href: "http://192.168.10.101:9000/",
+      status: { kind: "tcp", target: "192.168.10.101:9000" },
+    }).text;
     expect(out).toContain("# My homelab");
     expect(out).toContain("# shown at the top");
     expect(out).toContain("# the servers");
@@ -42,7 +59,9 @@ describe("addService", () => {
     }
   });
   it("leaves out empty optional fields", () => {
-    const doc = parse(addService(BASE, { group: "Servers", name: "Bare", href: "  ", icon: "", description: " " }).text);
+    const doc = parse(
+      addService(BASE, { group: "Servers", name: "Bare", href: "  ", icon: "", description: " " }).text,
+    );
     expect(doc.groups[0].items.at(-1)).toEqual({ name: "Bare" });
   });
   it("refuses a file that does not parse or is not a mapping", () => {
@@ -56,7 +75,8 @@ describe("addService", () => {
   it("changes NOTHING but the inserted lines: every other byte of the file is identical", () => {
     const r = addService(BASE, { group: "Servers", name: "Z" });
     expect(r.reformatted).toBe(false);
-    const before = BASE.split("\n"), after = r.text.split("\n");
+    const before = BASE.split("\n"),
+      after = r.text.split("\n");
     expect(after.length).toBe(before.length + 1);
     const inserted = after.filter((l) => !before.includes(l) || l.includes("Z"));
     expect(inserted).toEqual(['      - name: "Z"']);
@@ -90,15 +110,44 @@ describe("addService", () => {
 
 describe("addAction", () => {
   it("adds a wake action with a status check and pins it", () => {
-    const out = addAction(BASE, { type: "wol", id: "wake-pve", label: "Wake Proxmox", mac: "AA:BB:CC:DD:EE:01", icmp: "192.168.10.102", pin: true }).text;
+    const out = addAction(BASE, {
+      type: "wol",
+      id: "wake-pve",
+      label: "Wake Proxmox",
+      mac: "AA:BB:CC:DD:EE:01",
+      icmp: "192.168.10.102",
+      pin: true,
+    }).text;
     const doc = parse(out);
-    expect(doc.actions).toEqual([{ id: "wake-pve", label: "Wake Proxmox", type: "wol", mac: "AA:BB:CC:DD:EE:01", status: { icmp: "192.168.10.102" } }]);
+    expect(doc.actions).toEqual([
+      {
+        id: "wake-pve",
+        label: "Wake Proxmox",
+        type: "wol",
+        mac: "AA:BB:CC:DD:EE:01",
+        status: { icmp: "192.168.10.102" },
+      },
+    ]);
     expect(doc.pinned).toEqual(["wake-pve"]);
     expect(out).toContain("# My homelab");
   });
   it("adds node and guest actions and a button in a group", () => {
-    let t = addAction(BASE, { type: "proxmox-node", id: "pve-off", label: "Shutdown", node: "pve", command: "shutdown" }).text;
-    t = addAction(t, { type: "proxmox-guest", id: "apps", label: "Apps LXC", node: "pve", kind: "lxc", vmid: 100, placeInGroup: "Power" }).text;
+    let t = addAction(BASE, {
+      type: "proxmox-node",
+      id: "pve-off",
+      label: "Shutdown",
+      node: "pve",
+      command: "shutdown",
+    }).text;
+    t = addAction(t, {
+      type: "proxmox-guest",
+      id: "apps",
+      label: "Apps LXC",
+      node: "pve",
+      kind: "lxc",
+      vmid: 100,
+      placeInGroup: "Power",
+    }).text;
     const doc = parse(t);
     expect(doc.actions.map((a: any) => a.id)).toEqual(["pve-off", "apps"]);
     expect(doc.actions[1].vmid).toBe(100);
@@ -123,9 +172,17 @@ describe("helpers", () => {
   });
 
   it("only touches the lines it adds when adding an action, a button and a pin together", () => {
-    const r = addAction(BASE, { type: "wol", id: "wake", label: "Wake", mac: "AA:BB:CC:DD:EE:FF", placeInGroup: "Servers", pin: true });
+    const r = addAction(BASE, {
+      type: "wol",
+      id: "wake",
+      label: "Wake",
+      mac: "AA:BB:CC:DD:EE:FF",
+      placeInGroup: "Servers",
+      pin: true,
+    });
     expect(r.reformatted).toBe(false);
-    for (const line of BASE.split("\n").filter((l) => l && l !== "actions: []" && l !== "pinned: []")) expect(r.text).toContain(line);
+    for (const line of BASE.split("\n").filter((l) => l && l !== "actions: []" && l !== "pinned: []"))
+      expect(r.text).toContain(line);
     const doc = parse(r.text);
     expect(doc.actions[0].id).toBe("wake");
     expect(doc.pinned).toEqual(["wake"]);
@@ -136,7 +193,12 @@ describe("helpers", () => {
     const r = addAction("version: 1\ngroups: []\n", { type: "wol", id: "w", label: "W", mac: "AA:BB:CC:DD:EE:FF" });
     expect(r.reformatted).toBe(false);
     expect(parse(r.text).actions[0].id).toBe("w");
-    const empty = addAction("version: 1\ngroups: []\nactions:\n", { type: "wol", id: "w", label: "W", mac: "AA:BB:CC:DD:EE:FF" });
+    const empty = addAction("version: 1\ngroups: []\nactions:\n", {
+      type: "wol",
+      id: "w",
+      label: "W",
+      mac: "AA:BB:CC:DD:EE:FF",
+    });
     expect(parse(empty.text).actions[0].id).toBe("w");
   });
 });
@@ -169,11 +231,17 @@ pinned:
   - stop-apps
 `;
 
-
 describe("listServices / listActions", () => {
   it("lists leaves at any depth with a readable label, and marks buttons", () => {
     const s = listServices(FULL);
-    expect(s.map((x) => x.label)).toEqual(["Servers › Grafana", "Servers › Portainer", "Servers › Nested › Deep one", "Servers › Nested › Deep two", "Power › Wake box", "Power › Stop apps"]);
+    expect(s.map((x) => x.label)).toEqual([
+      "Servers › Grafana",
+      "Servers › Portainer",
+      "Servers › Nested › Deep one",
+      "Servers › Nested › Deep two",
+      "Power › Wake box",
+      "Power › Stop apps",
+    ]);
     expect(s.filter((x) => x.isButton).length).toBe(2);
   });
   it("lists actions with how many places use them", () => {
@@ -193,7 +261,9 @@ describe("removeService", () => {
     const p = listServices(FULL).find((x) => x.name === "Portainer")!.path;
     const r = removeService(FULL, p);
     expect(r.reformatted).toBe(false);
-    expect(r.text).toBe(FULL.replace('      - name: Portainer\n        href: "http://b/"\n        status: {tcp: "b:9000"}\n', ""));
+    expect(r.text).toBe(
+      FULL.replace('      - name: Portainer\n        href: "http://b/"\n        status: {tcp: "b:9000"}\n', ""),
+    );
     expect(r.text).toContain("# metrics");
     expect(r.text).toContain("# the servers");
   });
@@ -216,13 +286,22 @@ describe("removeService", () => {
     const crlf = FULL.replace(/\n/g, "\r\n");
     const b = removeService(crlf, listServices(crlf).find((x) => x.name === "Portainer")!.path);
     expect(b.reformatted).toBe(false);
-    expect(b.text).toBe(crlf.replace('      - name: Portainer\r\n        href: "http://b/"\r\n        status: {tcp: "b:9000"}\r\n', ""));
+    expect(b.text).toBe(
+      crlf.replace('      - name: Portainer\r\n        href: "http://b/"\r\n        status: {tcp: "b:9000"}\r\n', ""),
+    );
   });
   it("cuts one entry out of a flow list without touching the others", () => {
     const flow = "version: 1\ngroups:\n  - name: A\n    items: [{name: One}, {name: Two},   {name: Three}]   # keep\n";
-    expect(removeService(flow, ["groups", 0, "items", 0])).toEqual({ text: "version: 1\ngroups:\n  - name: A\n    items: [{name: Two},   {name: Three}]   # keep\n", reformatted: false });
-    expect(removeService(flow, ["groups", 0, "items", 1]).text).toBe("version: 1\ngroups:\n  - name: A\n    items: [{name: One}, {name: Three}]   # keep\n");
-    expect(removeService(flow, ["groups", 0, "items", 2]).text).toBe("version: 1\ngroups:\n  - name: A\n    items: [{name: One}, {name: Two}]   # keep\n");
+    expect(removeService(flow, ["groups", 0, "items", 0])).toEqual({
+      text: "version: 1\ngroups:\n  - name: A\n    items: [{name: Two},   {name: Three}]   # keep\n",
+      reformatted: false,
+    });
+    expect(removeService(flow, ["groups", 0, "items", 1]).text).toBe(
+      "version: 1\ngroups:\n  - name: A\n    items: [{name: One}, {name: Three}]   # keep\n",
+    );
+    expect(removeService(flow, ["groups", 0, "items", 2]).text).toBe(
+      "version: 1\ngroups:\n  - name: A\n    items: [{name: One}, {name: Two}]   # keep\n",
+    );
   });
   it("re-formats only when the last entry of a list goes", () => {
     const one = "version: 1\ngroups:\n  - name: A\n    items: [{name: Only}]\n";
@@ -246,12 +325,14 @@ describe("removeAction", () => {
     expect(r.text.split("\n").length).toBe(FULL.split("\n").length - 3);
   });
   it("handles an action nobody references, and the last action / pin", () => {
-    const lone = "version: 1\nactions:\n  - {id: a, label: A, type: wol, mac: 'AA:BB:CC:DD:EE:FF'}\npinned:\n  - a\ngroups: []\n";
+    const lone =
+      "version: 1\nactions:\n  - {id: a, label: A, type: wol, mac: 'AA:BB:CC:DD:EE:FF'}\npinned:\n  - a\ngroups: []\n";
     const r = removeAction(lone, "a");
     const doc = parse(r.text);
     expect(doc.actions ?? []).toEqual([]);
     expect(doc.pinned ?? []).toEqual([]);
-    const bare = "version: 1\nactions:\n  - {id: a, label: A, type: wol, mac: 'AA:BB:CC:DD:EE:FF'}\n  - {id: b, label: B, type: wol, mac: 'AA:BB:CC:DD:EE:FF'}\n";
+    const bare =
+      "version: 1\nactions:\n  - {id: a, label: A, type: wol, mac: 'AA:BB:CC:DD:EE:FF'}\n  - {id: b, label: B, type: wol, mac: 'AA:BB:CC:DD:EE:FF'}\n";
     expect(removeAction(bare, "b")).toMatchObject({ removedButtons: 0, removedPin: false, reformatted: false });
   });
   it("refuses an unknown id", () => {
@@ -259,15 +340,26 @@ describe("removeAction", () => {
   });
 });
 
-
 describe("new entries use the standard format", () => {
   it("writes block style with double-quoted strings next to flow neighbours", () => {
-    const r = addService(BASE, { group: "Servers", name: "Z", href: "http://z", status: { kind: "tcp", target: "z:1" } });
+    const r = addService(BASE, {
+      group: "Servers",
+      name: "Z",
+      href: "http://z",
+      status: { kind: "tcp", target: "z:1" },
+    });
     expect(r.text).not.toMatch(/\{name: Z/);
     expect(r.text).toContain('      - name: "Z"\n        href: "http://z"\n        status:\n          tcp: "z:1"');
   });
   it("writes actions, buttons and pins as block entries", () => {
-    const r = addAction(BASE, { type: "wol", id: "w", label: "W", mac: "AA:BB:CC:DD:EE:FF", placeInGroup: "Servers", pin: true });
+    const r = addAction(BASE, {
+      type: "wol",
+      id: "w",
+      label: "W",
+      mac: "AA:BB:CC:DD:EE:FF",
+      placeInGroup: "Servers",
+      pin: true,
+    });
     expect(r.text).toContain('  - id: "w"\n    label: "W"\n    type: "wol"\n    mac: "AA:BB:CC:DD:EE:FF"');
     expect(r.text).toContain('      - name: "W"\n        action: "w"');
     expect(r.text).toContain('  - "w"');
@@ -284,13 +376,27 @@ describe("machines", () => {
     const t = "version: 1\ntitle: Lab\n\n# the groups\ngroups: []\n";
     const r = addMachine(t, { id: "pve", name: "Proxmox host", addresses: ["192.0.2.2"], power: ["wake"] });
     expect(r.reformatted).toBe(false);
-    expect(r.text).toBe('version: 1\ntitle: Lab\n\nmachines:\n  - id: "pve"\n    name: "Proxmox host"\n    addresses:\n      - "192.0.2.2"\n    power:\n      - "wake"\n\n# the groups\ngroups: []\n');
+    expect(r.text).toBe(
+      'version: 1\ntitle: Lab\n\nmachines:\n  - id: "pve"\n    name: "Proxmox host"\n    addresses:\n      - "192.0.2.2"\n    power:\n      - "wake"\n\n# the groups\ngroups: []\n',
+    );
   });
   it("appends to an existing section, with in: and toggle:", () => {
     const t = addMachine("version: 1\ngroups: []\n", { id: "pve", name: "Proxmox" }).text;
-    const u = addMachine(t, { id: "apps", name: "Apps", inside: "pve", addresses: ["10.0.0.5", " "], toggle: "t-apps" }).text;
-    expect(parse(u).machines).toEqual([{ id: "pve", name: "Proxmox" }, { id: "apps", name: "Apps", in: "pve", addresses: ["10.0.0.5"], toggle: "t-apps" }]);
-    expect(listMachines(u)).toEqual([{ id: "pve", name: "Proxmox", parent: null }, { id: "apps", name: "Apps", parent: "pve" }]);
+    const u = addMachine(t, {
+      id: "apps",
+      name: "Apps",
+      inside: "pve",
+      addresses: ["10.0.0.5", " "],
+      toggle: "t-apps",
+    }).text;
+    expect(parse(u).machines).toEqual([
+      { id: "pve", name: "Proxmox" },
+      { id: "apps", name: "Apps", in: "pve", addresses: ["10.0.0.5"], toggle: "t-apps" },
+    ]);
+    expect(listMachines(u)).toEqual([
+      { id: "pve", name: "Proxmox", parent: null },
+      { id: "apps", name: "Apps", parent: "pve" },
+    ]);
     expect(listMachines("a: [")).toEqual([]);
   });
   it("works when the file has no groups", () => {
@@ -347,9 +453,11 @@ flags: {on: true, count: 3, ratio: 1.5, none: null, text: "007", yes: "yes"}
 
 describe("formatYaml", () => {
   const out = formatYaml(MIXED);
-  it("keeps the data exactly", () => { expect(parse(out)).toEqual(parse(MIXED)); });
+  it("keeps the data exactly", () => {
+    expect(parse(out)).toEqual(parse(MIXED));
+  });
   it("has no flow collections except empty ones", () => {
-    expect(out.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/#.*$/gm, "")).not.toMatch(/[{\[][^}\]\n]/);
+    expect(out.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/#.*$/gm, "")).not.toMatch(/[{[][^}\]\n]/);
     expect(out).toContain("dockerHosts: []");
     expect(out).toContain("empty: {}");
   });
@@ -367,21 +475,28 @@ describe("formatYaml", () => {
     expect(out).toMatch(/description: "A long description[^\n]+split it up"\n/);
   });
   it("keeps comments", () => {
-    for (const c of ["# My homelab (invented values)", "# shown at the top", "# the servers", "# metrics"]) expect(out).toContain(c);
+    for (const c of ["# My homelab (invented values)", "# shown at the top", "# the servers", "# metrics"])
+      expect(out).toContain(c);
   });
   it("puts one blank line between top-level sections and between top-level groups", () => {
-    expect(out).toContain('\n\nmachines:\n');
-    expect(out).toContain('\n\ngroups:\n');
+    expect(out).toContain("\n\nmachines:\n");
+    expect(out).toContain("\n\ngroups:\n");
     expect(out).toMatch(/\n\n  - name: "Power"/);
     expect(out).not.toMatch(/\n\n\n/);
   });
-  it("is stable when formatted twice", () => { expect(formatYaml(out)).toBe(out); });
+  it("is stable when formatted twice", () => {
+    expect(formatYaml(out)).toBe(out);
+  });
   it("refuses a file with syntax errors", () => {
     expect(() => formatYaml("version: 1\ngroups: [\n")).toThrow(/syntax/);
     expect(() => formatYaml("- a\n")).toThrow(/mapping/);
   });
   it("is what the writers produce, so a file they edited is already standard", () => {
-    const t = addService(addAction(out, { type: "wol", id: "w2", label: "W2", mac: "AA:BB:CC:DD:EE:00" }).text, { group: "Servers", name: "New", machine: "pve" }).text;
+    const t = addService(addAction(out, { type: "wol", id: "w2", label: "W2", mac: "AA:BB:CC:DD:EE:00" }).text, {
+      group: "Servers",
+      name: "New",
+      machine: "pve",
+    }).text;
     expect(formatYaml(t)).toBe(t);
   });
 });

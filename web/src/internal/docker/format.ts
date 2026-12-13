@@ -16,20 +16,28 @@ export type StateFilter = "all" | "running" | "stopped" | "unhealthy";
 export function matches(c: Container, query: string, filter: StateFilter): boolean {
   if (filter === "running" && c.state !== "running") return false;
   if (filter === "stopped" && c.state === "running") return false;
-  if (filter === "unhealthy" && c.health !== "unhealthy" && c.state !== "restarting" && c.state !== "dead") return false;
+  if (filter === "unhealthy" && c.health !== "unhealthy" && c.state !== "restarting" && c.state !== "dead")
+    return false;
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return [c.name, c.image, c.project ?? "", c.ports].some((s) => s.toLowerCase().includes(q));
 }
 
-export interface ProjectGroup { project: string | null; stack: boolean; containers: Container[] }
+export interface ProjectGroup {
+  project: string | null;
+  stack: boolean;
+  containers: Container[];
+}
 
 /** Containers grouped by compose project (alphabetical), standalone containers last. */
 export function groupByProject(list: Container[]): ProjectGroup[] {
   const map = new Map<string, ProjectGroup>();
   const loose: Container[] = [];
   for (const c of list) {
-    if (!c.project) { loose.push(c); continue; }
+    if (!c.project) {
+      loose.push(c);
+      continue;
+    }
     const g = map.get(c.project) ?? { project: c.project, stack: false, containers: [] };
     g.containers.push(c);
     g.stack = g.stack || c.stack != null;
@@ -105,7 +113,15 @@ export function memAvailable(usage: string | null | undefined): boolean {
 }
 
 const UNITS: Record<string, number> = {
-  b: 1, kb: 1e3, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3, tib: 1024 ** 4,
+  b: 1,
+  kb: 1e3,
+  mb: 1e6,
+  gb: 1e9,
+  tb: 1e12,
+  kib: 1024,
+  mib: 1024 ** 2,
+  gib: 1024 ** 3,
+  tib: 1024 ** 4,
 };
 
 /** docker's human sizes ("187MB", "1.2GB", "0B", "3.704GiB") -> bytes; null when unreadable. */
@@ -121,28 +137,57 @@ export function parseSize(text: string | null | undefined): number | null {
 export function formatBytes(n: number): string {
   if (n < 1000) return `${Math.round(n)} B`;
   const units = ["kB", "MB", "GB", "TB"];
-  let v = n, i = -1;
-  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+  let v = n,
+    i = -1;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
 /** Text of a compose service equivalent to the run form, for "Save as stack instead". */
 export function runToCompose(s: RunSpec): string {
-  const service = (s.name.trim() || s.image.split("/").pop()!.split(":")[0].replace(/[^a-zA-Z0-9_.-]/g, "") || "app").toLowerCase();
-  const q = (v: string) => (/^[A-Za-z0-9_./:@-]+$/.test(v) && !/^(true|false|yes|no|null|~|\d+(\.\d+)?)$/i.test(v) ? v : JSON.stringify(v));
+  const service = (
+    s.name.trim() ||
+    s.image
+      .split("/")
+      .pop()!
+      .split(":")[0]
+      .replace(/[^a-zA-Z0-9_.-]/g, "") ||
+    "app"
+  ).toLowerCase();
+  const q = (v: string) =>
+    /^[A-Za-z0-9_./:@-]+$/.test(v) && !/^(true|false|yes|no|null|~|\d+(\.\d+)?)$/i.test(v) ? v : JSON.stringify(v);
   const lines = ["services:", `  ${service}:`, `    image: ${q(s.image.trim())}`];
   if (s.name.trim()) lines.push(`    container_name: ${q(s.name.trim())}`);
   lines.push(`    restart: ${s.restart || "unless-stopped"}`);
   const ps = s.ports.map((p) => p.trim()).filter(Boolean);
-  if (ps.length) { lines.push("    ports:"); ps.forEach((p) => lines.push(`      - ${JSON.stringify(p)}`)); }
+  if (ps.length) {
+    lines.push("    ports:");
+    ps.forEach((p) => lines.push(`      - ${JSON.stringify(p)}`));
+  }
   const vs = s.volumes.filter((v) => v.source.trim() && v.target.trim());
-  if (vs.length) { lines.push("    volumes:"); vs.forEach((v) => lines.push(`      - ${JSON.stringify(`${v.source.trim()}:${v.target.trim()}${v.readOnly ? ":ro" : ""}`)}`)); }
+  if (vs.length) {
+    lines.push("    volumes:");
+    vs.forEach((v) =>
+      lines.push(`      - ${JSON.stringify(`${v.source.trim()}:${v.target.trim()}${v.readOnly ? ":ro" : ""}`)}`),
+    );
+  }
   const es = s.env.filter((e) => e.key.trim());
-  if (es.length) { lines.push("    environment:"); es.forEach((e) => lines.push(`      ${e.key.trim()}: \${${e.key.trim()}}`)); }
+  if (es.length) {
+    lines.push("    environment:");
+    es.forEach((e) => lines.push(`      ${e.key.trim()}: \${${e.key.trim()}}`));
+  }
   const cmd = s.command.filter((a) => a !== "");
   if (cmd.length) lines.push(`    command: [${cmd.map((a) => JSON.stringify(a)).join(", ")}]`);
   if (s.network.trim() && !["bridge", "host", "none"].includes(s.network.trim())) {
-    lines.push("    networks: [" + q(s.network.trim()) + "]", "networks:", `  ${q(s.network.trim())}:`, "    external: true");
+    lines.push(
+      "    networks: [" + q(s.network.trim()) + "]",
+      "networks:",
+      `  ${q(s.network.trim())}:`,
+      "    external: true",
+    );
   } else if (s.network.trim() === "host") {
     lines.splice(3, 0, "    network_mode: host");
   }
@@ -151,7 +196,12 @@ export function runToCompose(s: RunSpec): string {
 
 /** The .env that goes with runToCompose: the values stay out of compose.yaml. */
 export function runToEnv(s: RunSpec): string {
-  return s.env.filter((e) => e.key.trim()).map((e) => `${e.key.trim()}=${e.value}`).join("\n") + (s.env.some((e) => e.key.trim()) ? "\n" : "");
+  return (
+    s.env
+      .filter((e) => e.key.trim())
+      .map((e) => `${e.key.trim()}=${e.value}`)
+      .join("\n") + (s.env.some((e) => e.key.trim()) ? "\n" : "")
+  );
 }
 
 /** Splits a command line typed in one box into arguments: spaces separate, quotes group, no shell expansion. */
@@ -162,11 +212,17 @@ export function splitArgs(text: string): string[] {
   let has = false;
   for (const ch of text) {
     if (quote) {
-      if (ch === quote) quote = null; else cur += ch;
+      if (ch === quote) quote = null;
+      else cur += ch;
     } else if (ch === "'" || ch === '"') {
-      quote = ch; has = true;
+      quote = ch;
+      has = true;
     } else if (/\s/.test(ch)) {
-      if (has || cur) { out.push(cur); cur = ""; has = false; }
+      if (has || cur) {
+        out.push(cur);
+        cur = "";
+        has = false;
+      }
     } else {
       cur += ch;
     }

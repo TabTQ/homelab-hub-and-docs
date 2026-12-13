@@ -9,6 +9,9 @@ if [ -n "$JAVA_HOME" ]; then export JAVA_HOME; fi
 export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$HOME/tools/apache-maven-3.9.11/bin:$PATH"
 
 echo "==> web: install, typecheck, lint, test, build"
+# Optional, for the public portfolio (see web/vite.public.config.ts): PORTFOLIO_SITE_URL=https://… adds the canonical link,
+# og:url/og:image, sitemap.xml and robots.txt; PORTFOLIO_SNAPSHOT=<file with the /api/public/portfolio answer> pre-renders
+# the main sections into index.html. Both are read from the environment.
 (cd web && { [ -d node_modules ] || npm ci; } && npm run typecheck && npm run lint && npm test && npm run build)
 
 echo "==> copying bundles into the apps"
