@@ -16,6 +16,8 @@ D="$ROOT/.scratch/e2e-data"
 "$ROOT/scripts/stop-local.sh" >/dev/null 2>&1 || true
 rm -rf "$D" && mkdir -p "$D/config" "$D/images"
 cp -r "$ROOT/.scratch/local-data/images/." "$D/images/" 2>/dev/null || true
+# The e2e dashboard shows /images/profile.jpg; a plain placeholder stands in where no local copy exists (CI).
+[ -f "$D/images/profile.jpg" ] || cp "$ROOT/web/e2e/profile.jpg" "$D/images/profile.jpg"
 INT=$(ls "$ROOT"/hub-internal/target/hub-internal-*.jar | grep -v original | head -1)
 
 if [ "${CONFIG:-e2e}" = real ]; then cp "$ROOT/.scratch/real/dashboard.yaml" "$D/config/dashboard.yaml"; else cp "$ROOT/web/e2e/dashboard.e2e.yaml" "$D/config/dashboard.yaml"; fi
