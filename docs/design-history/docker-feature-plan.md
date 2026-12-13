@@ -49,7 +49,7 @@ dockerHosts:
     protect: [hub-internal, hub-public]   # optional: container names with no stop/restart/update
   - id: media-lxc
     label: Media LXC (Proxmox)
-    host: 192.168.1.50
+    host: 198.51.100.50
     user: hubdocker
     key: hub_docker_ed25519
     hostKey: "SHA256:…"

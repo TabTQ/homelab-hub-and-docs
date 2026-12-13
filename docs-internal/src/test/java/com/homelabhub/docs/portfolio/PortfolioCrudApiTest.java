@@ -190,7 +190,7 @@ class PortfolioCrudApiTest {
         long dev = create("homelab-devices", m("key", "proxmox-host", "category", "proxmox", "name", "Proxmox", "hardware", List.of(m("component", "CPU", "spec", "Ryzen")))).get("id").asLong();
         long ct = create("homelab-containers", m("deviceId", dev, "key", "lxc-100", "name", "UbuntuCT", "status", "Active")).get("id").asLong();
         long sv = create("homelab-services", m("deviceId", dev, "serviceName", "Grafana", "hostPort", "3000")).get("id").asLong();
-        create("homelab-network", m("deviceId", dev, "entityType", "vlan", "name", "VLAN 10", "spec", m("subnet", "192.168.10.0/24")));
+        create("homelab-network", m("deviceId", dev, "entityType", "vlan", "name", "VLAN 10", "spec", m("subnet", "192.0.2.0/24")));
         send(put(BASE + "homelab-services/" + sv + "/skills"), m("skillIds", List.of(sk))).andExpect(status().isOk());
         send(put(BASE + "homelab-containers/" + ct + "/skills"), m("skillIds", List.of(sk))).andExpect(status().isOk());
         send(put(BASE + "homelab-devices/" + dev + "/skills"), m("skillIds", List.of(sk))).andExpect(status().isOk());
@@ -207,7 +207,7 @@ class PortfolioCrudApiTest {
         JsonNode h = p.get("homelab").get(0);
         assertThat(h.get("containers").get(0).get("skills").get(0).asText()).isEqualTo("Python 3");
         assertThat(h.get("services").get(0).get("port").asText()).isEqualTo("3000");
-        assertThat(h.get("network").get(0).get("spec").get("subnet").asText()).isEqualTo("192.168.10.0/24");
+        assertThat(h.get("network").get(0).get("spec").get("subnet").asText()).isEqualTo("192.0.2.0/24");
         assertThat(p.get("skills").get(0).get("skills").get(0).get("n").asInt()).as("linked by 1 role, 1 device, 1 container, 1 service").isEqualTo(4);
     }
 

@@ -44,8 +44,8 @@ Status of this document: **plan plus a progress log (§18).** Phases P0 (partly)
 
 ## 2. What exists today (verified)
 
-### 2.1 Raspberry Pi 4 (`rpi4`, 192.168.10.101)
-- aarch64, 7.6 GiB RAM, 39 GiB free disk, ufw **active**, Tailscale IP 100.64.0.5. **[V]**
+### 2.1 Raspberry Pi 4 (`rpi4`, 192.0.2.101)
+- aarch64, 7.6 GiB RAM, 39 GiB free disk, ufw **active**, Tailscale IP 100.x.y.z. **[V]**
 - 12 containers: homepage, wol-server, cloudflared, grafana, prometheus, node-exporter, cadvisor, watchtower, portainer, guacamole, guacd, guacdb. **[V]**
 - **Docker `stats` reports 0B memory** on this Pi (cgroup memory accounting looks disabled), so measurements must use `ps` / `/proc`, not `docker stats`. **[V]**
 - wol-server JVM measured at **203 MiB RSS** (Java 17.0.2). **[V]**
@@ -81,7 +81,7 @@ Status of this document: **plan plus a progress log (§18).** Phases P0 (partly)
 - Container in token mode on its own bridge network `cloudflared`; metrics port 60123 published on the host.
 - Ingress rules are not visible from the Pi. **[?]**
 
-### 2.5 Portfolio (LXC 100 on pve, 192.168.10.130) **[V]**
+### 2.5 Portfolio (LXC 100 on pve, 192.0.2.130) **[V]**
 - Compose project at `/root/tabishtariq`: `frontend` (Next.js 16 + React 19 + Tailwind 4, port 3000, 115 MiB) and `backend` (FastAPI, port 8000, 101 MiB). No volumes.
 - Backend: FastAPI + SQLAlchemy 2 + Alembic. Auth is a bcrypt password check that issues a JWT stored in an httpOnly cookie. The frontend proxies login through Server Actions.
 - Public routers (`/api/...`) and admin routers (`/api/admin/...`) are already separate. The admin UI is driven by a generic registry (`resources.ts`).
@@ -90,7 +90,7 @@ Status of this document: **plan plus a progress log (§18).** Phases P0 (partly)
 - The frontend `AGENTS.md` warns that this Next.js version has breaking changes. The SPA choice avoids that dependency.
 
 ### 2.6 Portfolio database (external Postgres) **[V]**
-- Host `192.168.10.198:5432` (LXC 102, PostgreSQL 15.18), database **`webapps.prod`**, schema **`portfolio`**, user `public-user`.
+- Host `192.0.2.198:5432` (LXC 102, PostgreSQL 15.18), database **`webapps.prod`**, schema **`portfolio`**, user `public-user`.
 - The portfolio README says `webapps.test` / `dev-user`. **The README is stale.** The running container uses the values above.
 - The password is in `backend/.env` on LXC 100 and is **not** recorded here.
 - Row counts: profile 1, experiences 3, projects 4, project_case_studies 1, project_deliverables 8, academic_items 7, skill_groups 8, skills 48, homelab_devices 3, homelab_containers 7, homelab_services 10, homelab_network_entities 7, diagrams 8, admin_users 1.
@@ -111,7 +111,7 @@ Status of this document: **plan plus a progress log (§18).** Phases P0 (partly)
 | A4 | Flyway community supports SQLite, and `sqlite-jdbc` + HikariCP behave with a small pool | P1 spike |
 | A5 | `eclipse-temurin:17-jre` has an arm64 image that runs on the Pi | P0 |
 | A6 | Building the arm64 image with buildx from the dev machine works (wol-server's README says the JAR must be built locally "for ARM64"; I did not verify why) | P0 |
-| A7 | cloudflared (bridge network) can reach `192.168.10.101:3011`, so the tunnel needs no change to the cloudflared container | P8 |
+| A7 | cloudflared (bridge network) can reach `192.0.2.101:3011`, so the tunnel needs no change to the cloudflared container | P8 |
 | A8 | Java's `WatchService` picks up changes to a bind-mounted YAML file on the Pi's filesystem | P2 |
 | A9 | Root disk `/dev/sda2` is not an SD card, so SQLite write wear is not a concern | P0 (check `lsblk`) |
 | A10 | The existing Proxmox API token has power and guest-control permissions, and may have far more than needed | P0, inspect token ACLs in Proxmox |
@@ -148,7 +148,7 @@ Status of this document: **plan plus a progress log (§18).** Phases P0 (partly)
                         │  (Cloudflare Tunnel, only this path)
                         ▼
               cloudflared (existing, unchanged)
-                        │  http://192.168.10.101:3011   [A7]
+                        │  http://192.0.2.101:3011   [A7]
                         ▼
 ┌───────────────────────────────────────────────────────────────────────┐
 │ Raspberry Pi 4                                                        │
@@ -159,7 +159,7 @@ Status of this document: **plan plus a progress log (§18).** Phases P0 (partly)
 │  └──────▲───────┘                                                     │
 │         │ snapshot.json (atomic rename)                               │
 │  ┌──────┴───────────────────────────────┐                             │
-│  │ hub-internal   :3010                 │◄── LAN 192.168.10.0/24      │
+│  │ hub-internal   :3010                 │◄── LAN 192.0.2.0/24      │
 │  │  internal SPA + /api/*               │◄── Tailscale 100.x          │
 │  │  SQLite (WAL)  dashboard.yaml        │                             │
 │  │  Proxmox client, WOL sender          │── UDP 9 broadcast ─► LAN    │
@@ -179,7 +179,7 @@ The important property: **the public container physically lacks the dangerous ca
 
 ### 5.3 Ports and network exposure
 - `internal` on **3010**, `public` on **3011**. Both are proposals. The old services stay on 3002 and 2000 during the parallel run.
-- `internal` uses **host networking** (needed for WOL broadcast, assumption A1). This means it is not protected by Docker's port publishing, so exposure is governed by **ufw**: allow 3010 only from `192.168.10.0/24` and `tailscale0`, deny otherwise. **[V]** ufw is active. The exact current rules have not been read (needs sudo).
+- `internal` uses **host networking** (needed for WOL broadcast, assumption A1). This means it is not protected by Docker's port publishing, so exposure is governed by **ufw**: allow 3010 only from `192.0.2.0/24` and `tailscale0`, deny otherwise. **[V]** ufw is active. The exact current rules have not been read (needs sudo).
 - Alternative if the spike shows a sidecar works: keep the app on a bridge network and put only a tiny WOL sender in host mode. This shrinks the host-network surface. Decided in P0.
 - `public` runs on a bridge network with `3011` published.
 - Application-level guards on `internal`, even though the network is trusted:
@@ -297,18 +297,18 @@ groups:
       - name: Proxmox VE
         icon: proxmox
         href: https://proxmox-pve.example-tailnet.ts.net
-        widget: { type: proxmox, url: https://192.168.10.102:8006, node: pve,
+        widget: { type: proxmox, url: https://192.0.2.102:8006, node: pve,
                   username: "${secret:PVE_USER}", password: "${secret:PVE_PASS}" }
       - name: Raspberry Pi
         group:                       # nested group
-          - { name: Grafana, icon: grafana, href: "http://192.168.10.101:3000/" }
+          - { name: Grafana, icon: grafana, href: "http://192.0.2.101:3000/" }
 
 actions:                             # replaces the wol-server URLs
   - id: wol-proxmox
     label: Wake Proxmox
     type: wol
     mac: "AA:BB:CC:DD:EE:01"
-    status: { icmp: 192.168.10.102 }
+    status: { icmp: 192.0.2.102 }
   - id: pve-shutdown
     type: proxmox-node
     node: pve
@@ -321,7 +321,7 @@ actions:                             # replaces the wol-server URLs
     kind: lxc
     vmid: 100
     stop_mode: stop                  # stop (hard, existing behavior, default) | shutdown (graceful)
-    status: { icmp: 192.168.10.130 }
+    status: { icmp: 192.0.2.130 }
 ```
 The exact schema is finalized in P2 and published as a JSON Schema. The JSON Schema drives editor validation, backend validation, and the contract tests.
 
@@ -434,7 +434,7 @@ GET      /actuator/health
 - They are **never** served by `hub-public`, and Cloudflare must never route to port 3010 (§5.3, P7, P8).
 
 **What this decision costs (stated plainly, because it weakens the earlier design):**
-- Anything that can send an HTTP request to the legacy routes can shut down or reboot Proxmox, with no authentication. **Correction (P0 measurement):** today wol-server's port 3002 is **not reachable from other LAN hosts**. ufw's default is deny-incoming and there is no allow rule for 3002, and I confirmed no response from my laptop (192.168.10.133) and from the Proxmox host. It answers on the Pi itself. Tailscale traffic is accepted by the `ts-input` chain, but my one Tailscale test from the laptop also got no response, so how you reach 3002 from your own devices is **[?]** unresolved. So opening these routes on a new port to the whole LAN **is a widening of exposure compared to today**, not equal to it. The ufw rule for that port is therefore a deliberate, explicit step (P6/P9), scoped to `192.168.10.0/24` and Tailscale, and never to "Anywhere".
+- Anything that can send an HTTP request to the legacy routes can shut down or reboot Proxmox, with no authentication. **Correction (P0 measurement):** today wol-server's port 3002 is **not reachable from other LAN hosts**. ufw's default is deny-incoming and there is no allow rule for 3002, and I confirmed no response from my laptop (192.0.2.133) and from the Proxmox host. It answers on the Pi itself. Tailscale traffic is accepted by the `ts-input` chain, but my one Tailscale test from the laptop also got no response, so how you reach 3002 from your own devices is **[?]** unresolved. So opening these routes on a new port to the whole LAN **is a widening of exposure compared to today**, not equal to it. The ufw rule for that port is therefore a deliberate, explicit step (P6/P9), scoped to `192.0.2.0/24` and Tailscale, and never to "Anywhere".
 - Because they work on `GET`, a **web page open in your browser** could trigger them with an image tag or a redirect, from any website, if your browser can reach the Pi. This exists today too. Host-header checks stop DNS-rebinding, but do not stop this.
 
 **Mitigations that do not break other apps (none of them add a login):**
@@ -444,7 +444,7 @@ GET      /actuator/health
 4. **A config switch** `legacy_api: { enabled: true, allow_get_mutations: true }` lets you turn part or all of it off later without a code change. The default matches your decision (everything on).
 5. Network exposure stays limited by ufw and Tailscale (§5.3).
 
-**Port continuity:** at cutover (P9), after the old wol-server is stopped, the internal app can open a **second listener on 3002 that serves only the legacy routes**. URLs such as `http://192.168.10.101:3002/toggle/pve/lxc/100` then keep working unchanged for any future app. Until then, the legacy routes are available on 3010 and the old wol-server keeps 3002.
+**Port continuity:** at cutover (P9), after the old wol-server is stopped, the internal app can open a **second listener on 3002 that serves only the legacy routes**. URLs such as `http://192.0.2.101:3002/toggle/pve/lxc/100` then keep working unchanged for any future app. Until then, the legacy routes are available on 3010 and the old wol-server keeps 3002.
 
 ### 9.3 Proxmox access
 - Token via env/secret file only. **Never** `COPY`ed into an image (the current wol-server image does this **[V]**).
@@ -610,7 +610,7 @@ Sizes are relative effort (S/M/L), not calendar promises. Each phase has an exit
 
 | Assumption | Result |
 |---|---|
-| A1 bridge can't broadcast to the LAN | **Verified.** A container on Docker's default bridge sent UDP broadcasts to `255.255.255.255` and `192.168.10.255`, and neither appeared on the Pi's `eth0`. The same script in host-network mode appeared on `eth0` for both addresses (captured with a raw-socket sniffer on the Pi). I did not confirm delivery to a receiver: my laptop received nothing even from the host-mode control, most likely Wi-Fi or its own firewall, which I could not inspect (no sudo). **Decision: `hub-internal` uses host networking** (same as wol-server today). The sidecar option is dropped |
+| A1 bridge can't broadcast to the LAN | **Verified.** A container on Docker's default bridge sent UDP broadcasts to `255.255.255.255` and `192.0.2.255`, and neither appeared on the Pi's `eth0`. The same script in host-network mode appeared on `eth0` for both addresses (captured with a raw-socket sniffer on the Pi). I did not confirm delivery to a receiver: my laptop received nothing even from the host-mode control, most likely Wi-Fi or its own firewall, which I could not inspect (no sudo). **Decision: `hub-internal` uses host networking** (same as wol-server today). The sidecar option is dropped |
 | A2 ICMP from a container | **Partly verified.** Host `net.ipv4.ping_group_range` is `0 2147483647`, so unprivileged ICMP sockets are allowed, and the `ping` binary should work as non-root in a host-network container. Not yet tested inside the real image. Java's own `isReachable` is not relied on |
 | A3 ufw vs Docker | **Verified.** Docker-published port 2000 answered from my laptop. Host-mode port 3002 did not. So host-mode listeners obey ufw and published ports bypass it. Consequence: `hub-internal` on 3010 needs an explicit ufw allow rule, and `hub-public` on 3011 (published) will bypass ufw, so it is reachable from the whole LAN by design |
 | A5 Temurin arm64 image | **Verified.** `eclipse-temurin:17-jre` lists `linux/arm64/v8` |
@@ -640,7 +640,7 @@ Sizes are relative effort (S/M/L), not calendar promises. Each phase has an exit
 
 **P7 — Hardening (S).** Security checklist (§9), a Host/Origin rejection test from another device, external port scan from outside the LAN against 3010, confirm nothing but 3011 is reachable via the tunnel path.
 
-**P8 — Public exposure (S).** Add a public hostname in Cloudflare pointing to `http://192.168.10.101:3011` (A7). Enable Cloudflare rate limiting **[?]**. Test from the internet: portfolio works, and every internal path and port is unreachable.
+**P8 — Public exposure (S).** Add a public hostname in Cloudflare pointing to `http://192.0.2.101:3011` (A7). Enable Cloudflare rate limiting **[?]**. Test from the internet: portfolio works, and every internal path and port is unreachable.
 
 **P9 — Cutover and deprecation (S).**
 - Update your bookmarks. **Callers of the wol-server URLs need no change** (D15). After stopping the old wol-server, enable the legacy-only listener on port 3002 (§9.5) and confirm an unchanged URL such as `/toggle/pve/lxc/100` still works.
@@ -698,7 +698,7 @@ Sizes are relative effort (S/M/L), not calendar promises. Each phase has an exit
 **Done:** P0–P8 built and tested locally (Java, Vitest, Python, 31 browser tests); deployed to the Pi as a parallel run (internal `:3010`, public `:3011`, LAN-only ufw rules, Proxmox TLS pinned); measured on the Pi (§18.y): RSS 243 MiB internal / 177 MiB public, startup ~30 s, no case for FastAPI; icons fixed (§18.z); dashboard password changed by the owner.
 **Pending / unverified:**
 1. Owner's manual testing of the dashboard, portfolio editing and config editor on the Pi.
-2. File Browser and qBittorrent widgets against live services (host 192.168.10.131 was powered off).
+2. File Browser and qBittorrent widgets against live services (host 192.0.2.131 was powered off).
 3. Any real Proxmox action or Wake-on-LAN packet, and the token's start/stop/shutdown/reboot rights (A10): never tested, mock only.
 4. Inotify on the Pi bind mount (A8; the 10 s poll is the fallback): not observed.
 5. Long-run behaviour: measurements are minutes, not days (memory growth unchecked).
@@ -729,7 +729,7 @@ Sizes are relative effort (S/M/L), not calendar promises. Each phase has an exit
 - **Skill mapping accepted** by you (D18). Saved as `tools/export-portfolio/skill-mapping-decisions.accepted.csv`. Applying it gives **62 skills** (48 existing + 14 new, 3 new groups: Databases & BI, Java Ecosystem, Embedded & Control Systems), of which only **27 have linked evidence**. So about 56% of skills will show as "listed, no linked project" in the explorer until more content is linked.
 - **Proposed import extension (not yet decided):** the flagship project has no tags, but its case study lists 7 platform skills. Linking those gives the flagship 7 skills instead of 0. The mockup already shows it that way.
 - **Mockups built:** `docs/mockups/index.html` (local file, not published anywhere, since it shows your internal IPs). Three directions (A Signal, B Ledger, C Lattice), each in light and dark, over four screens: dashboard, skills explorer (live filtering on your real data), homelab pages (real content), and the type-to-confirm shutdown dialog. Ctrl/Cmd+K opens a working command palette. Rendered and reviewed in headless Chromium. One review pass found and fixed: a class-name collision that broke the control bar, a foggy dark-mode modal scrim, dead space from the group grid (now masonry columns), and a too-harsh portfolio card in Ledger.
-- **Data inconsistencies found in your own content (not fixed):** the portfolio's homelab data puts Proxmox at `192.168.10.100`, while the homepage widget uses `192.168.10.102`. It lists container `lxc-211 Fabric` which does not exist in `pct list`. It also describes homepage as "public via Cloudflare", which conflicts with D6 and with your "ignore the tunnel" answer (D16), so it is worth confirming that entry is stale.
+- **Data inconsistencies found in your own content (not fixed):** the portfolio's homelab data puts Proxmox at `192.0.2.100`, while the homepage widget uses `192.0.2.102`. It lists container `lxc-211 Fabric` which does not exist in `pct list`. It also describes homepage as "public via Cloudflare", which conflicts with D6 and with your "ignore the tunnel" answer (D16), so it is worth confirming that entry is stale.
 - **Not yet designed:** the YAML editor screen and the mobile layout have not been checked at phone width in a browser (the CSS is written to wrap, but I did not verify it).
 - **Direction A chosen (D19). Second mockup built:** `docs/mockups/portfolio-single-page.html`. Public and internal (editing) views from the same page, light/dark, panel expanded/collapsed, and a phone layout with a drawer. Rendered in headless Chromium at 1280 px and 400 px; the review found one flaw (empty sections took a whole screen of placeholder boxes on a phone), fixed once without re-rendering, so **that last fix is unchecked visually**. Edit buttons show a toast only. No API calls exist.
 - **Still not designed:** the YAML editor and the actual editing forms behind the "Edit" buttons.
@@ -764,9 +764,9 @@ Sizes are relative effort (S/M/L), not calendar promises. Each phase has an exit
 - **Still unverified:** Docker builds (daemon permission denied on this machine; the `curl`-based healthchecks assume the temurin image ships curl), real WOL, real Proxmox actions/token rights (A10), PBS/File Browser/qBittorrent widgets on live services, Pi inotify (A8), resource use on the Pi (§13), screenshots at 1280/2560 and the config/portfolio-edit pages were captured but I have not looked at each one.
 
 ### 18.y Pi deployment and measurements (2026-09-24, parallel run on 3010/3011)
-- **Deployed** to `~/homelab-hub` on the Pi (images built there, `docker compose`), pinned TLS to Proxmox (fingerprint `B9:9C:B5:E9:…:A0:24`, cross-checked against `pvenode cert info` on the PVE host). Old services untouched (ports 2000, 3002 etc. answer as before). Only change outside the new directory: ufw allows 3010 and 3011 from 192.168.10.0/24. Not exposed to the tunnel.
+- **Deployed** to `~/homelab-hub` on the Pi (images built there, `docker compose`), pinned TLS to Proxmox (fingerprint `AA:BB:…:EE:FF` (placeholder), cross-checked against `pvenode cert info` on the PVE host). Old services untouched (ports 2000, 3002 etc. answer as before). Only change outside the new directory: ufw allows 3010 and 3011 from 192.0.2.0/24. Not exposed to the tunnel.
 - **Defects only the Pi showed, fixed:** (1) Pi kernel has **no memory cgroup**, so `mem_limit` and `MaxRAMPercentage` do nothing: explicit `-Xmx` now (256m / 160m). (2) `read_only` + `/tmp` tmpfs is `noexec`, sqlite-jdbc could not load its native library: tmpfs now `exec`. (3) `ping` missing in the image, every icmp check was "unknown": iputils-ping + `NET_RAW` (works with no-new-privileges). (4) Docker build context included the data dir: `.dockerignore`. (5) My own mistake: secrets.env was written with a `HUB_SECRET_` prefix, which is only for env vars.
-- **Verified live:** login; dashboard health ok; Proxmox widget (6 LXC / 3 running, matches reality) and PBS widget (datastore 24.9 %) against the real services with the real credentials; resources widget; legacy `/toggle` for a nonexistent guest returns a byte-identical body to the old wol-server; public site serves the snapshot, `/api/admin/config` is 404 on the public port; unauthenticated dashboard 401. File Browser and qBittorrent widgets answer "did not answer in time": 192.168.10.131 is currently down (ping fails), so **these two widgets are still unverified**.
+- **Verified live:** login; dashboard health ok; Proxmox widget (6 LXC / 3 running, matches reality) and PBS widget (datastore 24.9 %) against the real services with the real credentials; resources widget; legacy `/toggle` for a nonexistent guest returns a byte-identical body to the old wol-server; public site serves the snapshot, `/api/admin/config` is 404 on the public port; unauthenticated dashboard 401. File Browser and qBittorrent widgets answer "did not answer in time": 192.0.2.131 is currently down (ping fails), so **these two widgets are still unverified**.
 - **Not tested on purpose:** real power actions, real WOL.
 - **Measurements (Pi 4, 8 GB, JDK 17 in Docker, sample of one):** startup internal **30 s** (public ~20 s). RSS internal **233 MiB idle → 243 MiB after ~1 000 requests** (66 threads), public **157 → 177 MiB**. Old wol-server 205 MiB, homepage 183 MiB for comparison, so the two new containers use about 420 MiB vs 390 MiB for the two old ones, but they also replace the portfolio's three services. Idle CPU ~0.6 % (internal), ~0.1 % (public) of one core. Throughput/latency at concurrency 4: public ~200 req/s p50 19 ms p95 34 ms; internal dashboard 92 req/s p50 38 ms p95 85 ms; c=16 public 271 req/s p95 92 ms, 0 errors. Images 364/340 MB.
 - **Against §13 thresholds (internal ≤350 MiB, public ≤250 MiB RSS):** both pass with margin. On these numbers there is **no case for moving to FastAPI**; the cost is the 30 s start and ~420 MiB. Caveat: short test, no long-run leak check, one Pi.
@@ -783,7 +783,7 @@ Homepage-style icon names now render. `tools/fetch-icons/fetch_icons.py` downloa
 - The internal dashboard is now an installable web app: `manifest.json`, icons (any + maskable, generated from SVG by `web/scripts/make-pwa-icons.mjs`), app shortcuts (Config, Portfolio), `offline.html`, and a service worker (`web/src/internal/public/sw.js`) that caches **only** fingerprinted `/assets/*` and the offline page. It never stores API responses or HTML, and it is registered only in a secure context.
 - New optional setting `HUB_SECURE_COOKIES` (default false) marks the session and CSRF cookies `Secure`; it must stay false unless every way of opening the dashboard is https.
 - Tests: 7 Vitest tests of the service worker's decisions against a fake scope (mutation-checked), 4 browser tests (manifest and every icon's real size, installability in a normal Chrome profile via CDP, the worker takes control, nothing private in the caches), 2 Java tests for the Secure cookies plus a default-off assertion. Totals then: Playwright 44, Vitest 62.
-- Deployed to the Pi. On the Pi, `sudo tailscale serve --bg http://127.0.0.1:3010` publishes the dashboard to the tailnet only at `https://tabishrpi4.<tailnet>.ts.net` (Tailscale certificates were already enabled for the tailnet); the MagicDNS name was added to `HUB_ALLOWED_HOSTS`. Checked from the Pi: index, manifest, sw.js and icon load over https; the API still answers 401 without login; a wrong Host header gets 400; the plain LAN address still works.
+- Deployed to the Pi. On the Pi, `sudo tailscale serve --bg http://127.0.0.1:3010` publishes the dashboard to the tailnet only at `https://<pi>.<tailnet>.ts.net` (Tailscale certificates were already enabled for the tailnet); the MagicDNS name was added to `HUB_ALLOWED_HOSTS`. Checked from the Pi: index, manifest, sw.js and icon load over https; the API still answers 401 without login; a wrong Host header gets 400; the plain LAN address still works.
 - Installed and confirmed working on the owner's Android phone. **Not verified:** Tailscale ACLs were not reviewed, so any device on the tailnet that the ACLs allow can reach the login page; the running Pi memory after this change.
 
 

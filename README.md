@@ -3,7 +3,7 @@
 A self-hosted control panel for a small homelab, plus a companion **Docs** app: a dashboard with live status, a validated YAML
 config you edit in the browser, confirmed and audited power actions (Wake-on-LAN, Proxmox), a shared-expenses page, a browser
 terminal, a Docker manager, and a Confluence-style knowledge base whose pages (including interactive web apps) can be published
-to the internet one hostname at a time. Java 17 / Spring Boot, SQLite, React; it runs on a Raspberry Pi 4 and a small Proxmox LXC.
+to the internet one hostname at a time. Java 21 / Spring Boot, SQLite, React; it runs on a Raspberry Pi 4 and a small Proxmox LXC.
 
 > **Status.** This is a personal project built for one homelab (a Raspberry Pi 4 plus a Proxmox host) and published as a reference
 > and a starting point. It is tested (see [Design](#design) · [Build and test](#build-and-test)) but opinionated: expect to adapt `dashboard.yaml`,
@@ -278,7 +278,7 @@ flowchart LR
 | Decision | Why |
 |---|---|
 | **Separate containers, snapshot file between them** (the editor and the public portfolio are both on the Docs LXC) | The public side cannot be exploited into doing anything privileged because it has nothing privileged. SQLite in WAL mode also misbehaves on read-only mounts, so sharing the database was rejected. |
-| **Java 17, Spring Boot 3.5, plain JDBC (`JdbcClient`), Flyway, SQLite** | Familiar, boring and fast to test on a Pi; the schema is small, so Hibernate's community SQLite dialect was not worth it. Pragmas (WAL, foreign keys, busy timeout) are set per connection in the JDBC URL. |
+| **Java 21, Spring Boot 3.5, plain JDBC (`JdbcClient`), Flyway, SQLite** | Familiar, boring and fast to test on a Pi; the schema is small, so Hibernate's community SQLite dialect was not worth it. Pragmas (WAL, foreign keys, busy timeout) are set per connection in the JDBC URL. |
 | **`dashboard.yaml` is opaque text with validation** | The text file is the source of truth (editable over SSH). Form-assisted edits insert or cut text at the right place instead of re-serialising, so comments and layout survive. Only layouts the editor does not understand fall back to re-formatting, and the UI says so. |
 | **YAML parsed compose-only** | SnakeYAML's constructors are not used and aliases are refused, which removes the object-construction and alias-bomb classes of YAML attacks. |
 | **Secrets are references** | Credentials are `${secret:NAME}` in the YAML, resolved from environment (`HUB_SECRET_NAME`) or `secrets.env`. A plaintext credential in the YAML is a validation **error**. |
@@ -355,20 +355,20 @@ groups:
   - name: Proxmox
     items:
       - name: Proxmox VE
-        href: https://192.168.10.102:8006
+        href: https://192.0.2.102:8006
         icon: proxmox.svg                   # name (downloaded once), /images/x.png, or https URL
-        status: {tcp: "192.168.10.102:8006"}
+        status: {tcp: "192.0.2.102:8006"}
         widget:
           type: proxmox
-          url: https://192.168.10.102:8006
+          url: https://192.0.2.102:8006
           node: pve
           username: "root@pam!homepage"
           password: "${secret:PVE_PASSWORD}"   # never plaintext
       - name: Prometheus
-        href: http://192.168.10.110:9090
+        href: http://192.0.2.110:9090
         widget:
           type: prometheus
-          url: http://192.168.10.110:9090        # username/password optional (basic auth behind a proxy)
+          url: http://192.0.2.110:9090        # username/password optional (basic auth behind a proxy)
           queries:
             - {label: CPU,  query: '100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100', unit: "%"}
             - {label: Temp, query: 'max(node_hwmon_temp_celsius)', unit: "°C"}
@@ -385,7 +385,7 @@ alerts:                                     # optional
   recovery: true                            # also say when it is back
 
 actions:
-  - {id: wake-nas, label: Wake NAS, type: wol, mac: "AA:BB:CC:DD:EE:FF", status: {icmp: 192.168.10.50}}
+  - {id: wake-nas, label: Wake NAS, type: wol, mac: "AA:BB:CC:DD:EE:FF", status: {icmp: 192.0.2.50}}
   - {id: pve-off,  label: Shutdown Proxmox, type: proxmox-node, node: pve, command: shutdown}
   - {id: apps,     label: Apps LXC, type: proxmox-guest, node: pve, kind: lxc, vmid: 100}
 ```
@@ -694,14 +694,14 @@ cat /tmp/hub_docker_ed25519.pub   # copy this line for the hosts below, then: sh
 sudo adduser --disabled-password --gecos "" --shell /bin/bash hubdocker
 sudo usermod -aG docker hubdocker
 sudo install -d -m 700 -o hubdocker -g hubdocker /home/hubdocker/.ssh
-echo 'from="192.168.1.2",restrict,pty ssh-ed25519 AAAA...the line copied above...' \
+echo 'from="198.51.100.2",restrict,pty ssh-ed25519 AAAA...the line copied above...' \
   | sudo tee /home/hubdocker/.ssh/authorized_keys >/dev/null
 sudo chown hubdocker:hubdocker /home/hubdocker/.ssh/authorized_keys && sudo chmod 600 /home/hubdocker/.ssh/authorized_keys
 docker compose version            # Compose v2 (the plugin) is needed for stacks and Update
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub   # the host key fingerprint to pin
 
 # Back on the Pi: must print the SAME fingerprint as above
-docker exec hub-internal java -jar /app/hub-internal.jar terminal-hostkey 192.168.1.50:22
+docker exec hub-internal java -jar /app/hub-internal.jar terminal-hostkey 198.51.100.50:22
 # Then add the host to `dockerHosts:` (see Configuration) in the Config page, set HUB_DOCKER_ENABLED=true in deploy/.env,
 # and restart hub-internal (new hosts later only need the YAML entry).
 ```

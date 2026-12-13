@@ -55,7 +55,7 @@ class PortfolioImporterTest {
                                        "metrics":[{"label":"x","before":"a","after":"b"}],"layers":[],"tech_stack":[]}],
               "project_deliverables":[{"id":1,"project_id":5,"deliverable_key":"d1","title":"T","tag":"tag","body":"b","sort_order":1}],
               "academic_items":[{"id":1,"type":"Degree","title":"M.Tech","institution":"JMI","date":"2019 - 2023","description":null,"url":null,"sort_order":1}],
-              "homelab_devices":[{"id":20,"device_key":"raspberry-pi","category":"raspberry_pi","name":"Pi","summary":"s","ip_address":"192.168.10.101","status":"Active","hardware":[{"component":"CPU","spec":"x"}],"extra":{},"sort_order":1}],
+              "homelab_devices":[{"id":20,"device_key":"raspberry-pi","category":"raspberry_pi","name":"Pi","summary":"s","ip_address":"192.0.2.101","status":"Active","hardware":[{"component":"CPU","spec":"x"}],"extra":{},"sort_order":1}],
               "homelab_containers":[{"id":30,"container_key":"lxc-1","device_id":20,"name":"C","ip_address":null,"purpose":"p","resources":"2C","status":"Active","services":[],"sort_order":1}],
               "homelab_services":[{"id":40,"device_id":20,"service_name":"Grafana","container_name":"grafana","host_port":"3000","function":"metrics","sort_order":1}],
               "homelab_network_entities":[{"id":50,"device_id":20,"entity_type":"vlan","name":"VLAN 10","spec":{"subnet":"x"},"sort_order":1}]

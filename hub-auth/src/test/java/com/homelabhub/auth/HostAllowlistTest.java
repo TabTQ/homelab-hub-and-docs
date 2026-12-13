@@ -20,8 +20,8 @@ class HostAllowlistTest {
     @Test
     void alwaysAllowsLiteralIpv4() {
         HostAllowlist allowlist = new HostAllowlist(List.of());
-        assertThat(allowlist.allows("192.168.10.101")).isTrue();
-        assertThat(allowlist.allows("192.168.10.101:3010")).isTrue();
+        assertThat(allowlist.allows("192.0.2.101")).isTrue();
+        assertThat(allowlist.allows("192.0.2.101:3010")).isTrue();
         assertThat(allowlist.allows("0.0.0.0")).isTrue();
         assertThat(allowlist.allows("255.255.255.255")).isTrue();
     }
@@ -81,7 +81,7 @@ class HostAllowlistTest {
     void foreignHostsAreRejected() {
         HostAllowlist allowlist = new HostAllowlist(List.of());
         assertThat(allowlist.allows("evil.com")).isFalse();
-        assertThat(allowlist.allows("192.168.10.101.evil.com")).isFalse();
+        assertThat(allowlist.allows("192.0.2.101.evil.com")).isFalse();
         assertThat(allowlist.allows("dns-rebinding-attack.evil.com:80")).isFalse();
     }
 

@@ -616,7 +616,7 @@ public final class ConfigParser {
                         }
                     }
                     if (!okPort) {
-                        err(p + ".tcp", m.map().get("tcp").line(), "'tcp' must look like host:port, for example 192.168.10.101:3000.");
+                        err(p + ".tcp", m.map().get("tcp").line(), "'tcp' must look like host:port, for example 192.0.2.101:3000.");
                         return null;
                     }
                     return new StatusCheck(StatusCheck.Kind.TCP, hp, from, to, insecure);

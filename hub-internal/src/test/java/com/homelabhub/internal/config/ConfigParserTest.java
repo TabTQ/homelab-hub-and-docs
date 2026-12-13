@@ -24,13 +24,13 @@ class ConfigParserTest {
                   - name: Proxmox VE
                     href: https://proxmox-pve.example-tailnet.ts.net
                     icon: proxmox.svg
-                    status: {icmp: 192.168.10.102}
-                    widget: {type: proxmox, url: "https://192.168.10.102:8006", node: pve, username: "hub@pve!homepage", password: "${secret:PVE_PASSWORD}", tls: insecure}
+                    status: {icmp: 192.0.2.102}
+                    widget: {type: proxmox, url: "https://192.0.2.102:8006", node: pve, username: "hub@pve!homepage", password: "${secret:PVE_PASSWORD}", tls: insecure}
                   - name: Raspberry Pi
                     items:
-                      - {name: Grafana, href: "http://192.168.10.101:3000/", icon: grafana.png, status: {tcp: "192.168.10.101:3000"}}
+                      - {name: Grafana, href: "http://192.0.2.101:3000/", icon: grafana.png, status: {tcp: "192.0.2.101:3000"}}
             actions:
-              - {id: wake-pve, label: Wake Proxmox, type: wol, mac: "aa:bb:cc:dd:ee:01", status: {icmp: 192.168.10.102}}
+              - {id: wake-pve, label: Wake Proxmox, type: wol, mac: "aa:bb:cc:dd:ee:01", status: {icmp: 192.0.2.102}}
               - {id: pve-shutdown, label: Shutdown Proxmox, type: proxmox-node, node: pve, command: shutdown}
               - {id: lxc-100, label: Apps LXC, type: proxmox-guest, node: pve, kind: lxc, vmid: 100}
             """;
@@ -70,7 +70,7 @@ class ConfigParserTest {
         assertThat(pve.widget().options()).containsEntry("password", "${secret:PVE_PASSWORD}");
         Group pi = (Group) proxmox.entries().get(1);
         assertThat(pi.entries()).hasSize(1);
-        assertThat(((Item) pi.entries().get(0)).status().target()).isEqualTo("192.168.10.101:3000");
+        assertThat(((Item) pi.entries().get(0)).status().target()).isEqualTo("192.0.2.101:3000");
     }
 
     @Test
@@ -284,30 +284,30 @@ class ConfigParserTest {
     @Test
     void icmpTargetsThatCouldBeReadAsOptionsOrShellAreRefused() {
         for (String bad : new String[] {"-f", "--help", "-c100", "host; rm -rf /", "1.2.3.4 -c 100", "$(id)", "a`b`", "host name", "..", "-", "a|b", "host\\nx"}) {
-            var r = parse(replace("status: {icmp: 192.168.10.102}", "status: {icmp: \"" + bad + "\"}"));
+            var r = parse(replace("status: {icmp: 192.0.2.102}", "status: {icmp: \"" + bad + "\"}"));
             assertThat(errorPaths(r)).as("icmp %s", bad).contains("groups[0].items[0].status.icmp");
         }
-        for (String ok : new String[] {"192.168.10.102", "pi.local", "fe80::1", "my-host.example.com"}) {
-            assertThat(parse(replace("status: {icmp: 192.168.10.102}", "status: {icmp: \"" + ok + "\"}")).ok()).as(ok).isTrue();
+        for (String ok : new String[] {"192.0.2.102", "pi.local", "fe80::1", "my-host.example.com"}) {
+            assertThat(parse(replace("status: {icmp: 192.0.2.102}", "status: {icmp: \"" + ok + "\"}")).ok()).as(ok).isTrue();
         }
     }
 
     @Test
     void tcpAndHttpChecksAreValidated() {
         for (String bad : new String[] {"host", "host:0", "host:70000", "host:abc", ":80", "-x:80", "a b:80"}) {
-            var r = parse(replace("status: {tcp: \"192.168.10.101:3000\"}", "status: {tcp: \"" + bad + "\"}"));
+            var r = parse(replace("status: {tcp: \"192.0.2.101:3000\"}", "status: {tcp: \"" + bad + "\"}"));
             assertThat(errorPaths(r)).as("tcp %s", bad).contains("groups[0].items[1].items[0].status.tcp");
         }
-        assertThat(parse(replace("status: {icmp: 192.168.10.102}", "status: {http: \"http://x:8080/health\", expect: 200-399, tls: system}")).ok()).isTrue();
-        assertThat(errorPaths(parse(replace("status: {icmp: 192.168.10.102}", "status: {http: \"file:///x\"}")))).contains("groups[0].items[0].status.http");
-        assertThat(errorPaths(parse(replace("status: {icmp: 192.168.10.102}", "status: {http: \"http://x\", expect: 99}")))).contains("groups[0].items[0].status.expect");
-        assertThat(errorPaths(parse(replace("status: {icmp: 192.168.10.102}", "status: {http: \"http://x\", expect: 400-200}")))).contains("groups[0].items[0].status.expect");
+        assertThat(parse(replace("status: {icmp: 192.0.2.102}", "status: {http: \"http://x:8080/health\", expect: 200-399, tls: system}")).ok()).isTrue();
+        assertThat(errorPaths(parse(replace("status: {icmp: 192.0.2.102}", "status: {http: \"file:///x\"}")))).contains("groups[0].items[0].status.http");
+        assertThat(errorPaths(parse(replace("status: {icmp: 192.0.2.102}", "status: {http: \"http://x\", expect: 99}")))).contains("groups[0].items[0].status.expect");
+        assertThat(errorPaths(parse(replace("status: {icmp: 192.0.2.102}", "status: {http: \"http://x\", expect: 400-200}")))).contains("groups[0].items[0].status.expect");
     }
 
     @Test
     void aStatusCheckNeedsExactlyOneKind() {
-        assertThat(errorPaths(parse(replace("status: {icmp: 192.168.10.102}", "status: {icmp: 1.2.3.4, tcp: \"1.2.3.4:80\"}")))).contains("groups[0].items[0].status");
-        assertThat(errorPaths(parse(replace("status: {icmp: 192.168.10.102}", "status: {}")))).contains("groups[0].items[0].status");
+        assertThat(errorPaths(parse(replace("status: {icmp: 192.0.2.102}", "status: {icmp: 1.2.3.4, tcp: \"1.2.3.4:80\"}")))).contains("groups[0].items[0].status");
+        assertThat(errorPaths(parse(replace("status: {icmp: 192.0.2.102}", "status: {}")))).contains("groups[0].items[0].status");
     }
 
     // ---------------------------------------------------------------- widgets
@@ -315,7 +315,7 @@ class ConfigParserTest {
     @Test
     void widgetProblemsAreReportedPerField() {
         assertThat(errorPaths(parse(replace("type: proxmox,", "type: plex,")))).contains("groups[0].items[0].widget.type");
-        assertThat(errorPaths(parse(replace("url: \"https://192.168.10.102:8006\"", "url: \"ftp://x\"")))).contains("groups[0].items[0].widget.url");
+        assertThat(errorPaths(parse(replace("url: \"https://192.0.2.102:8006\"", "url: \"ftp://x\"")))).contains("groups[0].items[0].widget.url");
         assertThat(errorPaths(parse(replace("tls: insecure", "tls: pinned")))).contains("groups[0].items[0].widget.tls");
         assertThat(errorPaths(parse(replace("tls: insecure", "tls: pinned, fingerprint: abc")))).contains("groups[0].items[0].widget.fingerprint");
         assertThat(errorPaths(parse(replace("node: pve, username", "node: \"../x\", username")))).contains("groups[0].items[0].widget.node");
@@ -429,7 +429,7 @@ class ConfigParserTest {
 
     @Test
     void anItemCanBeAButtonForAnAction() {
-        String y = replace("- {name: Grafana, href: \"http://192.168.10.101:3000/\", icon: grafana.png, status: {tcp: \"192.168.10.101:3000\"}}",
+        String y = replace("- {name: Grafana, href: \"http://192.0.2.101:3000/\", icon: grafana.png, status: {tcp: \"192.0.2.101:3000\"}}",
                 "- {name: Wake Proxmox, action: wake-pve}");
         var r = parse(y);
         assertThat(r.ok()).as(r.issues().toString()).isTrue();
@@ -439,9 +439,9 @@ class ConfigParserTest {
 
     @Test
     void anItemPointingAtAMissingActionIsAnErrorAndHrefPlusActionIsAWarning() {
-        var bad = parse(replace("- {name: Grafana, href: \"http://192.168.10.101:3000/\"", "- {name: G, action: ghost, href: \"http://x\""));
+        var bad = parse(replace("- {name: Grafana, href: \"http://192.0.2.101:3000/\"", "- {name: G, action: ghost, href: \"http://x\""));
         assertThat(errorPaths(bad)).contains("groups[0].items[1].items[0].action");
         assertThat(bad.issues()).anySatisfy(i -> assertThat(i.message()).contains("'href' is ignored"));
-        assertThat(errorPaths(parse(replace("- {name: Grafana, href: \"http://192.168.10.101:3000/\"", "- {name: G, action: \"Bad Id!\", href: \"http://x\"")))).isNotEmpty();
+        assertThat(errorPaths(parse(replace("- {name: Grafana, href: \"http://192.0.2.101:3000/\"", "- {name: G, action: \"Bad Id!\", href: \"http://x\"")))).isNotEmpty();
     }
 }

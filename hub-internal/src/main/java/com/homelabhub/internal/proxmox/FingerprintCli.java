@@ -3,14 +3,14 @@ package com.homelabhub.internal.proxmox;
 import java.security.cert.X509Certificate;
 import javax.net.ssl.SSLSocket;
 
-/** `java -jar hub-internal.jar fingerprint 192.168.10.102:8006` prints the certificate to put in PROXMOX_TLS_FINGERPRINT. */
+/** `java -jar hub-internal.jar fingerprint 192.0.2.102:8006` prints the certificate to put in PROXMOX_TLS_FINGERPRINT. */
 public final class FingerprintCli {
 
     private FingerprintCli() {}
 
     public static int run(String[] args) {
         if (args.length < 2 || !args[1].matches("[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}")) {
-            System.err.println("Usage: fingerprint host:port   (for example 192.168.10.102:8006)");
+            System.err.println("Usage: fingerprint host:port   (for example 192.0.2.102:8006)");
             return 2;
         }
         int colon = args[1].lastIndexOf(':');

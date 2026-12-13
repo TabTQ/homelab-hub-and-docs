@@ -57,7 +57,7 @@ class AuthModesAndHostTest {
 
     @Test
     void namesWeAreConfiguredForAndIpAddressesAreServed() throws Exception {
-        for (String host : new String[] {"localhost", "192.168.10.101:3010", "100.64.0.5", "hub.lan:3010", "pi.tail1234.ts.net"}) {
+        for (String host : new String[] {"localhost", "192.0.2.101:3010", "100.64.0.5", "hub.lan:3010", "pi.tail1234.ts.net"}) {
             mvc.perform(get("/api/auth/status").header("Host", host)).andExpect(status().isOk());
         }
     }
@@ -70,7 +70,7 @@ class AuthModesAndHostTest {
 
     @Test
     void aLookAlikeHostIsRefused() throws Exception {
-        for (String host : new String[] {"192.168.10.101.evil.com", "hub.lan.evil.com", "evilts.net", "ts.net"}) {
+        for (String host : new String[] {"192.0.2.101.evil.com", "hub.lan.evil.com", "evilts.net", "ts.net"}) {
             mvc.perform(get("/api/auth/status").header("Host", host)).andExpect(status().isBadRequest());
         }
     }

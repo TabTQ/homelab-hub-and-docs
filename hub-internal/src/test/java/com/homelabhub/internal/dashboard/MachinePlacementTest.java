@@ -115,7 +115,7 @@ class MachinePlacementTest {
     void aTailnetHostnameMatchesTheGlob() {
         var p = items("""
                       - name: "X"
-                        href: "https://wiki.sphynx.ts.net/"
+                        href: "https://wiki.example-tailnet.ts.net/"
                       - name: "Y"
                         href: "https://ts.net/"
                 """);

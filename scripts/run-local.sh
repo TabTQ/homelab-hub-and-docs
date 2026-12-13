@@ -6,8 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-export JAVA_HOME="${JAVA_HOME:-$HOME/tools/jdk-17.0.20.1+1}"
-export PATH="$JAVA_HOME/bin:$PATH"
+# Java 21: JAVA_HOME if set, else the newest ~/tools/jdk-21* if there is one, else whatever java is on PATH.
+JAVA_HOME="${JAVA_HOME:-$(ls -d "$HOME"/tools/jdk-21* 2>/dev/null | tail -1)}"
+if [ -n "$JAVA_HOME" ]; then export JAVA_HOME; fi
+export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH"
 D="$ROOT/.scratch/e2e-data"
 "$ROOT/scripts/stop-local.sh" >/dev/null 2>&1 || true
 rm -rf "$D" && mkdir -p "$D/config" "$D/images"

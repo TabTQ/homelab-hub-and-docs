@@ -29,7 +29,7 @@ class DocsLinkConfigTest {
         ConfigParser.Result r = parse("docs: {url: https://docs.example-tailnet.ts.net}\n");
         assertThat(r.ok()).as(errors(r)).isTrue();
         assertThat(r.config().docsUrl()).isEqualTo("https://docs.example-tailnet.ts.net");
-        assertThat(parse("docs:\n  url: http://192.168.10.50:3020\n").config().docsUrl()).isEqualTo("http://192.168.10.50:3020");
+        assertThat(parse("docs:\n  url: http://192.0.2.50:3020\n").config().docsUrl()).isEqualTo("http://192.0.2.50:3020");
     }
 
     @Test

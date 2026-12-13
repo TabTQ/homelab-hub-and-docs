@@ -12,11 +12,11 @@ Placeholders used throughout (replace them with your own values, never commit th
 | `<tailnet>` | Your Tailscale tailnet name | `tail1234` |
 | `<pi>` | The Pi's Tailscale machine name | `pi` |
 | `<lxc-id>` | The new container's Proxmox ID | `120` |
-| `<lxc-ip>` | The container's static LAN address | `192.168.10.50` |
-| `<pi-ip>` | The Pi's LAN address | `192.168.10.101` |
-| `<pve-ip>` | The Proxmox host's LAN address | `192.168.10.102` |
-| `<gw-ip>` | Your router / DNS | `192.168.10.1` |
-| `<lan>` | Your LAN subnet | `192.168.10.0/24` |
+| `<lxc-ip>` | The container's static LAN address | `192.0.2.50` |
+| `<pi-ip>` | The Pi's LAN address | `192.0.2.101` |
+| `<pve-ip>` | The Proxmox host's LAN address | `192.0.2.102` |
+| `<gw-ip>` | Your router / DNS | `192.0.2.1` |
+| `<lan>` | Your LAN subnet | `192.0.2.0/24` |
 
 > Order matters in one place only: the **tunnel token** (step 6) must exist before the first `docker compose up` (step 7), because
 > compose refuses to start without it. Everything else can be done in the order below.
