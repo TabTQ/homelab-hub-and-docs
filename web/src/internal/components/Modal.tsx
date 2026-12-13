@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useId, type RefObject } from "react";
+import { Dialog, type DialogVariant } from "../../shared/components/Dialog";
 
 /**
- * A dialog: Escape and a click outside close it, the body scrolls inside short windows and the button row stays
- * sticky at the bottom. Lives here (not in ConfigPage) so pages that use it do not pull in CodeMirror.
+ * A titled dialog with a sticky button row, on the shared native <dialog> (focus trap, Escape closes only the top one,
+ * focus returns to the opener). Lives here (not in ConfigPage) so pages that use it do not pull in CodeMirror.
  */
 export function Modal({
   title,
@@ -11,6 +12,10 @@ export function Modal({
   onClose,
   wide,
   className,
+  variant = "dialog",
+  role,
+  initialFocus,
+  dismissible,
 }: {
   title: string;
   children: React.ReactNode;
@@ -18,34 +23,29 @@ export function Modal({
   onClose: () => void;
   wide?: boolean;
   className?: string;
+  variant?: DialogVariant;
+  role?: "dialog" | "alertdialog";
+  initialFocus?: RefObject<HTMLElement | null>;
+  dismissible?: boolean;
 }) {
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
+  const id = useId();
   return (
-    <div
-      className={className ? `overlay ${className}` : "overlay"}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      title={title}
+      labelledBy={id}
+      onClose={onClose}
+      className={className}
+      variant={variant}
+      role={role}
+      initialFocus={initialFocus}
+      dismissible={dismissible}
+      panelStyle={wide ? { width: "min(900px, 100%)" } : undefined}
     >
-      <div
-        className="dialog"
-        style={wide ? { width: "min(900px, 100%)" } : undefined}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="modal">
-          <h2>{title}</h2>
-          {children}
-          <div className="mrow">{actions}</div>
-        </div>
+      <div className="modal">
+        <h2 id={id}>{title}</h2>
+        {children}
+        <div className="mrow">{actions}</div>
       </div>
-    </div>
+    </Dialog>
   );
 }
