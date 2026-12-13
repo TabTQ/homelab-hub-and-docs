@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -40,9 +39,30 @@ public class WidgetService {
     private final HostMetrics metrics;
     private final Clock clock;
     private final Duration ttl;
-    private final Map<String, Cached> cache = new ConcurrentHashMap<>();
-    private final Map<String, Object> locks = new ConcurrentHashMap<>();
-    private final Map<String, WidgetHttp> clients = new ConcurrentHashMap<>();
+    /**
+     * Keys carry a hash of the widget's settings, so every config edit makes new ones: the maps are bounded (least recently
+     * used goes first) instead of growing for as long as the hub runs.
+     */
+    static final int MAX_ENTRIES = 256;
+    static final int MAX_CLIENTS = 64;
+
+    private final Map<String, Cached> cache = bounded(MAX_ENTRIES);
+    private final Map<String, Object> locks = bounded(MAX_ENTRIES);
+    private final Map<String, WidgetHttp> clients = bounded(MAX_CLIENTS);
+
+    static <K, V> Map<K, V> bounded(int max) {
+        return java.util.Collections.synchronizedMap(new LinkedHashMap<K, V>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                return size() > max;
+            }
+        });
+    }
+
+    /** For tests: how many entries each map holds. */
+    int[] sizes() {
+        return new int[] {cache.size(), locks.size(), clients.size()};
+    }
 
     public WidgetService(ConfigStore store, SecretStore secrets, List<WidgetFetcher> fetchers, HostMetrics metrics, Clock clock,
                          @Value("${hub.widgets.cache-seconds:15}") int cacheSeconds) {
