@@ -20,14 +20,20 @@ public record AuthProperties(Auth auth, Security security) {
         }
     }
 
-    public record Security(List<String> allowedHosts) {
+    /**
+     * @param trustedProxies addresses or CIDR ranges of reverse proxies (tailscale serve, cloudflared) whose X-Forwarded-For
+     *                       and X-Forwarded-Proto are believed. Empty (the default): the headers are ignored and every client is
+     *                       the address that connected.
+     */
+    public record Security(List<String> allowedHosts, List<String> trustedProxies) {
         public Security {
             allowedHosts = allowedHosts == null ? List.of() : List.copyOf(allowedHosts);
+            trustedProxies = trustedProxies == null ? List.of() : trustedProxies.stream().filter(s -> s != null && !s.isBlank()).map(String::strip).toList();
         }
     }
 
     public AuthProperties {
         auth = auth == null ? new Auth(null, null) : auth;
-        security = security == null ? new Security(null) : security;
+        security = security == null ? new Security(null, null) : security;
     }
 }

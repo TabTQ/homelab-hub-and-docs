@@ -46,6 +46,8 @@ hub:
     allowed-hosts: ${DOCS_ALLOWED_HOSTS:}
     allowed-hosts-variable: DOCS_ALLOWED_HOSTS
     secure-cookies: ${DOCS_SECURE_COOKIES:false}
+    # Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto are believed (see the hub's HUB_TRUSTED_PROXIES). Empty = none.
+    trusted-proxies: ${DOCS_TRUSTED_PROXIES:}
 
 docs:
   data-dir: ${DOCS_DATA_DIR:./data}

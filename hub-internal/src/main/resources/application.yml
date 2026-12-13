@@ -55,6 +55,10 @@ hub:
     # Marks the session and CSRF cookies Secure. Turn on only when EVERY way you open the dashboard is https: over plain http the
     # browser refuses to store a Secure cookie, so login would silently fail.
     secure-cookies: ${HUB_SECURE_COOKIES:false}
+    # Comma separated addresses or CIDR ranges of reverse proxies in front of the hub (tailscale serve, cloudflared): only
+    # from these are X-Forwarded-For (the real client, for the login limits and the audit log) and X-Forwarded-Proto
+    # (https: Secure cookies and HSTS) believed. Empty = ignore both headers. Same machine: 127.0.0.1,::1
+    trusted-proxies: ${HUB_TRUSTED_PROXIES:}
   terminal:
     # The Terminal page: a shell on this machine (or another declared in dashboard.yaml `terminals:`) over SSH.
     # Off unless HUB_TERMINAL_ENABLED=true. Refuses to turn on when HUB_AUTH_MODE=none.

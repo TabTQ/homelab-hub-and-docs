@@ -58,6 +58,53 @@ public final class LoginRateLimiter {
 
     public record Decision(boolean allowed, Duration retryAfter) {}
 
+    /** One attempt counted in advance. Hand it back with {@link #succeeded} or {@link #cancel}, or keep it as the failure it already is. */
+    public record Reservation(String key, long at) {}
+
+    /** @param reservation null when the attempt was refused (and therefore not counted) */
+    public record Attempt(Decision decision, Reservation reservation) {}
+
+    /**
+     * Check and count in one step (suggestion 4). The attempt is recorded as a failure BEFORE the password is hashed, so a
+     * burst of parallel requests cannot all pass the check first: at most {@code maxFailuresPerKey} get through per window.
+     * A correct password is refunded with {@link #succeeded}.
+     */
+    public synchronized Attempt reserve(String key) {
+        Decision d = check(key);
+        if (!d.allowed()) {
+            return new Attempt(d, null);
+        }
+        long now = clock.millis();
+        recordFailureAt(key, now);
+        return new Attempt(d, new Reservation(normalize(key), now));
+    }
+
+    /** The reserved attempt was right: forget the client's failures (as recordSuccess) and take it out of the global count. */
+    public synchronized void succeeded(Reservation r) {
+        if (r == null) {
+            return;
+        }
+        globalFailures.removeLastOccurrence(r.at());
+        keys.remove(r.key());
+    }
+
+    /** Undo only this reservation (no password was checked, e.g. the server was busy). Earlier failures stay. */
+    public synchronized void cancel(Reservation r) {
+        if (r == null) {
+            return;
+        }
+        globalFailures.removeLastOccurrence(r.at());
+        KeyState state = keys.get(r.key());
+        if (state != null) {
+            state.failures.removeLastOccurrence(r.at());
+            if (state.failures.isEmpty()) {
+                keys.remove(r.key());
+            } else {
+                state.lastFailure = state.failures.peekLast();
+            }
+        }
+    }
+
     public synchronized Decision check(String key) {
         long now = clock.millis();
         pruneGlobal(now);
@@ -90,7 +137,10 @@ public final class LoginRateLimiter {
     }
 
     public synchronized void recordFailure(String key) {
-        long now = clock.millis();
+        recordFailureAt(key, clock.millis());
+    }
+
+    private void recordFailureAt(String key, long now) {
         pruneGlobal(now);
         globalFailures.addLast(now);
 

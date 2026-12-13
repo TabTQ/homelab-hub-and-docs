@@ -55,7 +55,10 @@ class HubSecurityUnchangedTest {
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; "
                         + "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
         assertThat(r.headers().firstValue("X-Frame-Options")).contains("DENY");
-        assertThat(r.headers().firstValue("Referrer-Policy")).contains("no-referrer");
+        // Suggestion 3 changed two things on purpose: same-origin (so same-origin writes carry a real Origin) and CORP.
+        assertThat(r.headers().firstValue("Referrer-Policy")).contains("same-origin");
+        assertThat(r.headers().firstValue("Cross-Origin-Resource-Policy")).contains("same-origin");
+        assertThat(r.headers().firstValue("Strict-Transport-Security")).as("plain http: no HSTS").isEmpty();
         assertThat(r.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
         assertThat(r.headers().firstValue("Permissions-Policy")).hasValueSatisfying(v -> assertThat(v).contains("camera=()"));
         assertThat(r.headers().firstValue("Cross-Origin-Opener-Policy")).contains("same-origin");

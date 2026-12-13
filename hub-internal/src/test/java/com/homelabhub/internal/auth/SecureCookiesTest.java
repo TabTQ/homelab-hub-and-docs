@@ -18,7 +18,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** HUB_SECURE_COOKIES=true (dashboard served over https, for example through `tailscale serve`) marks both cookies Secure. */
+/**
+ * HUB_SECURE_COOKIES=true (dashboard served over https, for example through `tailscale serve`) marks both cookies Secure,
+ * gives the session cookie the __Host- prefix (suggestion 3) and sends HSTS on every response.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SecureCookiesTest {
 
@@ -54,7 +57,16 @@ class SecureCookiesTest {
     @Test
     void theSessionCookieIsSecureAndKeepsItsOtherFlags() throws Exception {
         List<String> c = cookiesOf("POST", "/api/auth/login", "{\"password\":\"" + PASSWORD + "\"}");
-        String session = c.stream().filter(x -> x.startsWith("HUBSESSION=")).findFirst().orElseThrow();
-        assertThat(session).containsIgnoringCase("; Secure").contains("HttpOnly").containsIgnoringCase("SameSite=Strict");
+        String session = c.stream().filter(x -> x.startsWith("__Host-HUBSESSION=")).findFirst().orElseThrow();
+        assertThat(session).containsIgnoringCase("; Secure").contains("HttpOnly").containsIgnoringCase("SameSite=Strict")
+                .contains("Path=/").doesNotContainIgnoringCase("Domain=");
+        assertThat(c).noneMatch(x -> x.startsWith("HUBSESSION="));
+    }
+
+    @Test
+    void hstsGoesOutBecauseEveryWayInIsHttps() throws Exception {
+        HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/status")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(r.headers().firstValue("Strict-Transport-Security")).contains("max-age=31536000");
     }
 }
