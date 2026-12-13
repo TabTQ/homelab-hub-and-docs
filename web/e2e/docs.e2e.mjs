@@ -221,8 +221,9 @@ describe("docs: sign in and the tree", () => {
     // drop "Networking" onto the middle of "Homelab": it becomes a child
     await page.locator(".dx-node", { hasText: "Networking" }).dragTo(page.locator(".dx-node", { hasText: "Homelab" }));
     await page.waitForFunction(
-      async (id) => (await (await fetch("/api/admin/docs/tree")).json()).find((t) => t.id === id).parentId !== null,
-      ids.Networking,
+      async (a) =>
+        (await (await fetch("/api/admin/docs/tree")).json()).find((t) => t.id === a.id).parentId === a.parent,
+      { id: ids.Networking, parent: ids.Homelab },
     );
     const after = (await apiIn(page, "GET", "/tree")).body;
     assert.equal(after.find((t) => t.id === ids.Networking).parentId, ids.Homelab);

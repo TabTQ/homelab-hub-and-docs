@@ -749,7 +749,7 @@ describe("budget", () => {
     await page.getByLabel("Payment name").fill("Dinner out");
     await page.getByLabel("Amount").fill("3600");
     await page.getByLabel("Paid by").selectOption({ label: "Meera" });
-    await page.getByRole("button", { name: "Ravi", exact: true }).click(); // untick
+    await page.getByRole("group", { name: "Split among" }).getByRole("button", { name: "Ravi", exact: true }).click(); // untick
     await page.getByRole("button", { name: "Pick day" }).click();
     await page.getByLabel("Day", { exact: true }).fill("2026-09-20");
     await page.getByRole("button", { name: "Save expense" }).click();
@@ -892,7 +892,10 @@ describe("budget", () => {
     await page.getByRole("button", { name: "+ Add person" }).click();
     await page.getByLabel("New person's name").fill("Kiran");
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await page.getByRole("button", { name: "Kiran", exact: true, pressed: true }).waitFor();
+    await page
+      .getByRole("group", { name: "Split among" })
+      .getByRole("button", { name: "Kiran", exact: true, pressed: true })
+      .waitFor();
     assert.ok((await page.getByLabel("Paid by").locator("option").allInnerTexts()).includes("Kiran"));
     await page.getByLabel("Paid by").selectOption({ label: "Kiran" });
     await page.getByText("₹100.00 ÷ 1 → Kiran ₹100.00").waitFor();
