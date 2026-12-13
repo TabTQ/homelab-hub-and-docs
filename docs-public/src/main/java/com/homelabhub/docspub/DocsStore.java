@@ -6,12 +6,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,14 +41,19 @@ public class DocsStore {
 
     private final Path dir;
     private final ObjectMapper json = new ObjectMapper();
-    private final Set<String> warned = new HashSet<>();
-    private Cached<Map<String, Long>> hosts;
-    private final Map<Long, Cached<Page>> pages = new LinkedHashMap<>(16, 0.75f, true) {
+    private final Set<String> warned = ConcurrentHashMap.newKeySet();
+    /**
+     * Readers never lock: they check the file's time and size and use the immutable copy published here. Only a reload
+     * (the file changed) takes {@link #reload}, so one request re-reads the file while the others keep serving.
+     */
+    private volatile Cached<Map<String, Long>> hosts;
+    private final Map<Long, Cached<Page>> pages = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Long, Cached<Page>> eldest) {
             return size() > CACHED_PAGES;
         }
-    };
+    });
+    private final Object reload = new Object();
 
     public DocsStore(@Value("${docs.snapshot.dir:./snapshot}") String dir) {
         this.dir = Path.of(dir);
@@ -82,11 +88,11 @@ public class DocsStore {
         return h.isEmpty() ? null : h;
     }
 
-    public synchronized boolean hasSnapshot() {
+    public boolean hasSnapshot() {
         return currentHosts() != null;
     }
 
-    public synchronized Optional<Page> pageFor(String host) {
+    public Optional<Page> pageFor(String host) {
         if (host == null) {
             return Optional.empty();
         }
@@ -103,9 +109,20 @@ public class DocsStore {
             return hosts == null ? null : hosts.value();
         }
         long modified = a.lastModifiedTime().to(TimeUnit.MILLISECONDS);
-        if (hosts != null && hosts.modified() == modified && hosts.size() == a.size()) {
-            return hosts.value();
+        Cached<Map<String, Long>> seen = hosts;
+        if (seen != null && seen.modified() == modified && seen.size() == a.size()) {
+            return seen.value();
         }
+        synchronized (reload) {
+            seen = hosts;
+            if (seen != null && seen.modified() == modified && seen.size() == a.size()) {
+                return seen.value(); // another request reloaded it meanwhile
+            }
+            return reloadHosts(f, a, modified);
+        }
+    }
+
+    private Map<String, Long> reloadHosts(Path f, BasicFileAttributes a, long modified) {
         if (a.size() > MAX_HOSTS_BYTES) {
             warnOnce("hosts.json is larger than " + MAX_HOSTS_BYTES + " bytes");
             return hosts == null ? null : hosts.value();
@@ -145,6 +162,16 @@ public class DocsStore {
         if (cached != null && cached.modified() == modified && cached.size() == a.size()) {
             return cached.value();
         }
+        synchronized (reload) {
+            Cached<Page> again = pages.get(id);
+            if (again != null && again.modified() == modified && again.size() == a.size()) {
+                return again.value();
+            }
+            return reloadPage(id, f, a, modified, again);
+        }
+    }
+
+    private Page reloadPage(long id, Path f, BasicFileAttributes a, long modified, Cached<Page> cached) {
         if (a.size() > MAX_PAGE_BYTES) {
             warnOnce("page file " + id + " is larger than " + MAX_PAGE_BYTES + " bytes");
             return cached == null ? null : cached.value();

@@ -57,4 +57,37 @@ class DocsStoreTest {
         assertThat(DocsPublicController.etagMatches("*", "\"abc\"")).isTrue();
         assertThat(DocsPublicController.etagMatches("\"nope\"", "\"abc\"")).isFalse();
     }
+
+    @Test
+    void manyReadersSeeAWholePageWhileTheSnapshotChanges() throws Exception {
+        write("hosts.json", "{\"schemaVersion\":1,\"hosts\":{\"t1.example.test\":{\"page\":1}}}", 1000);
+        write("pages/1.json", "{\"schemaVersion\":1,\"title\":\"v0\"}", 1000);
+        DocsStore s = new DocsStore(dir.toString());
+        assertThat(s.pageFor("t1.example.test")).isPresent();
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.ConcurrentLinkedQueue<String> bad = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        java.util.List<Thread> readers = new java.util.ArrayList<>();
+        for (int t = 0; t < 8; t++) {
+            readers.add(Thread.ofVirtual().start(() -> {
+                while (!stop.get()) {
+                    String title = s.pageFor("t1.example.test").map(p -> p.tree().path("title").asText()).orElse("missing");
+                    if (!title.matches("v\\d+")) {
+                        bad.add(title);
+                    }
+                }
+            }));
+        }
+        for (int v = 1; v <= 50; v++) { // published the way docs-internal does it: a temp file renamed into place
+            Path tmp = dir.resolve("pages/1.json.tmp");
+            Files.writeString(tmp, "{\"schemaVersion\":1,\"title\":\"v" + v + "\"}");
+            Files.setLastModifiedTime(tmp, FileTime.fromMillis(1000 + v));
+            Files.move(tmp, dir.resolve("pages/1.json"), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        }
+        stop.set(true);
+        for (Thread r : readers) {
+            r.join();
+        }
+        assertThat(bad).isEmpty();
+        assertThat(s.pageFor("t1.example.test").orElseThrow().tree().path("title").asText()).isEqualTo("v50");
+    }
 }
