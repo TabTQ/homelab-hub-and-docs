@@ -42,6 +42,17 @@ class DockerConfigTest {
         ConfigParser.Result r = parser.parse(yaml(entry("")));
         assertThat(r.config().dockerHosts().get(0).port()).isEqualTo(22);
         assertThat(r.config().dockerHosts().get(0).protect()).isEmpty();
+        assertThat(r.config().dockerHosts().get(0).allowHostAccess()).isFalse();
+    }
+
+    @Test
+    void hostAccessIsAnExplicitOptIn() {
+        ConfigParser.Result r = parser.parse(yaml(entry(", allowHostAccess: true")));
+        assertThat(r.ok()).as(errors(r)).isTrue();
+        assertThat(r.config().dockerHosts().get(0).allowHostAccess()).isTrue();
+        ConfigParser.Result bad = parser.parse(yaml(entry(", allowHostAccess: maybe")));
+        assertThat(bad.ok()).isFalse();
+        assertThat(errors(bad)).contains("allowHostAccess");
     }
 
     @Test

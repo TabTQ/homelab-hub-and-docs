@@ -86,9 +86,16 @@ public record DashboardConfig(
     /**
      * A machine the Docker page manages: the docker CLI is run over SSH exactly like a Terminal host is reached (same key
      * and pinning rules). {@code protect} lists container names that may never be stopped, restarted, updated or removed.
+     * {@code allowHostAccess} (default false) is the explicit opt-in for containers and stacks that run privileged or mount
+     * host system paths such as /, /etc or the Docker socket (suggestion 2); without it the hub refuses them.
      */
     public record DockerHostSpec(String id, String label, String host, int port, String user, String key, String hostKey,
-                                 List<String> protect) {
+                                 List<String> protect, boolean allowHostAccess) {
+        public DockerHostSpec(String id, String label, String host, int port, String user, String key, String hostKey,
+                              List<String> protect) {
+            this(id, label, host, port, user, key, hostKey, protect, false);
+        }
+
         public TerminalSpec ssh() {
             return new TerminalSpec(id, label, host, port, user, key, hostKey);
         }

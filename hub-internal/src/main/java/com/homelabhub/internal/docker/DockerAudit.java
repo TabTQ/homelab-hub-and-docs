@@ -48,7 +48,7 @@ class DockerAudit {
         if (s == null) {
             return null;
         }
-        String flat = s.replaceAll("[\\r\\n]+", " ");
+        String flat = com.homelabhub.internal.audit.AuditLog.clean(s);
         return flat.length() > MAX_FIELD ? flat.substring(0, MAX_FIELD) + "..." : flat;
     }
 }

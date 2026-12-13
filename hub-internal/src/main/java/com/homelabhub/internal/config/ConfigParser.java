@@ -1050,7 +1050,7 @@ public final class ConfigParser {
         /** dockerHosts: machines the Docker page manages over SSH (docs/design-history/docker-feature-plan.md). Same fields as terminals. */
         List<DockerHostSpec> readDockerHosts(M root) {
             List<DockerHostSpec> out = new ArrayList<>();
-            readSshHosts(root, "dockerHosts", "Docker host", MAX_DOCKER_HOSTS, List.of("protect"), (spec, m, p) -> {
+            readSshHosts(root, "dockerHosts", "Docker host", MAX_DOCKER_HOSTS, List.of("protect", "allowHostAccess"), (spec, m, p) -> {
                 List<String> protect = new ArrayList<>();
                 N pn = m.map().get("protect");
                 if (pn instanceof L pl) {
@@ -1065,8 +1065,9 @@ public final class ConfigParser {
                 } else if (pn != null && !(pn instanceof S ps && ps.isNull())) {
                     err(p + ".protect", pn.line(), "'protect' must be a list of container names.");
                 }
+                Boolean hostAccess = bool(m, "allowHostAccess", p);
                 out.add(new DockerHostSpec(spec.id(), spec.label(), spec.host(), spec.port(), spec.user(), spec.key(), spec.hostKey(),
-                        List.copyOf(protect)));
+                        List.copyOf(protect), Boolean.TRUE.equals(hostAccess)));
             });
             return out;
         }

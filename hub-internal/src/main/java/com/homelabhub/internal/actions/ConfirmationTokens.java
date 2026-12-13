@@ -58,6 +58,21 @@ public class ConfirmationTokens {
 
     public record Result(Outcome outcome, Pending pending) {}
 
+    /**
+     * Looks at a token without using it: OK when it exists, has not expired and belongs to this session. Used before a
+     * password step-up, so a wrong password neither consumes the token nor counts as a wrong typed answer.
+     */
+    public Outcome check(String token, String sessionKey) {
+        Slot s = token == null ? null : slots.get(token);
+        if (s == null) {
+            return Outcome.UNKNOWN;
+        }
+        if (!clock.instant().isBefore(s.pending.expires())) {
+            return Outcome.EXPIRED;
+        }
+        return s.pending.sessionKey().equals(sessionKey) ? Outcome.OK : Outcome.WRONG_SESSION;
+    }
+
     /** Consumes the token on success. A wrong typed answer keeps it (up to a limit) so a typo does not force a new prompt. */
     public Result consume(String token, String sessionKey, String typed) {
         Slot s = token == null ? null : slots.get(token);

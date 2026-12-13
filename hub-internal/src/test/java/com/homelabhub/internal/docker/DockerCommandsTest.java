@@ -96,8 +96,12 @@ class DockerCommandsTest {
 
     @Test
     void runDefaultsAndWarnings() {
-        DockerCommands.Run r = DockerCommands.run(new RunSpec("alpine", null, null, List.of(new Volume("/", "/host", true),
-                new Volume("/var/run/docker.sock", "/var/run/docker.sock", false)), null, null, null, null));
+        RunSpec risky = new RunSpec("alpine", null, null, List.of(new Volume("/", "/host", true),
+                new Volume("/var/run/docker.sock", "/var/run/docker.sock", false)), null, null, null, null);
+        // without the host's allowHostAccess opt-in these mounts are refused ...
+        assertThatThrownBy(() -> DockerCommands.run(risky)).isInstanceOf(DockerException.class).hasMessageContaining("allowHostAccess");
+        // ... with it they are allowed, with a warning each
+        DockerCommands.Run r = DockerCommands.run(risky, true);
         assertThat(r.command()).startsWith("docker run -d --restart 'unless-stopped' -v '/:/host:ro'");
         assertThat(r.stdin()).isNull();
         assertThat(r.warnings()).hasSize(2);
