@@ -622,6 +622,7 @@ Prerequisites: JDK 17, Maven, Node 22+, Python 3, Chromium (for the browser test
 ```bash
 scripts/build-all.sh     # web unit tests + build, copies both SPAs into the jars, then `mvn verify` (all Java tests)
 scripts/e2e.sh           # starts the stack locally (mock Proxmox, local UDP listener) and runs the browser tests, then the Docs stack and its tests
+scripts/smoke-images.sh  # builds the deploy images and starts them as production does (read-only, dummy secrets), then waits for every healthcheck
 scripts/run-local.sh     # just start the hub (dashboard :3910) for manual testing; stop-local.sh stops it
 scripts/run-local-docs.sh # start Docs :3920, docs-public :3921 and the public portfolio :3911; stop-local-docs.sh stops it
 scripts/check-deploy.sh  # static checks of both compose files (no depends_on, nothing public on the Pi)
