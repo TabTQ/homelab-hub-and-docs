@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 /** Runs public/sw.js against a fake worker scope so its decisions can be tested without a browser or a network. */
-const code = readFileSync(new URL("./public/sw.js", import.meta.url), "utf8");
+// The build writes its id over __BUILD_VERSION__ (vite.shared.ts); the tests use "v1".
+const source = readFileSync(new URL("./public/sw.js", import.meta.url), "utf8");
+const code = source.split("__BUILD_VERSION__").join("v1");
 
 function makeWorld(fetchImpl: (req: any) => Promise<any>) {
   const stores = new Map<string, Map<string, any>>();
@@ -46,6 +48,7 @@ function makeWorld(fetchImpl: (req: any) => Promise<any>) {
       handlers[t] = f;
     },
     clients: { claim: vi.fn(async () => {}) },
+    skipWaiting: vi.fn(async () => {}),
   };
   const fetchSpy = vi.fn(fetchImpl);
   new Function("self", "caches", "fetch", "Response", "URL", code)(self, cacheApi, fetchSpy, Response, URL);
@@ -81,6 +84,20 @@ const ok = (body = "x") => ({
 });
 
 describe("service worker", () => {
+  it("has a placeholder the build replaces with its id", () => {
+    expect(source).toContain('const VERSION = "__BUILD_VERSION__"');
+  });
+
+  it("waits after install and takes over only when the page asks (the Reload toast)", async () => {
+    const w = makeWorld(async () => ok());
+    await w.fire("install");
+    expect(w.self.skipWaiting).not.toHaveBeenCalled();
+    await w.fire("message", { data: { type: "other" } });
+    expect(w.self.skipWaiting).not.toHaveBeenCalled();
+    await w.fire("message", { data: { type: "SKIP_WAITING" } });
+    expect(w.self.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
   it("installs only the offline page", async () => {
     const w = makeWorld(async () => ok());
     await w.fire("install");

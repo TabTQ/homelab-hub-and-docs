@@ -258,7 +258,7 @@ export function PortfolioShell({ data, edit, header, ribbon, extraPalette }: She
                 ? Guide
               </button>
             )}
-            <button className="btn sm" onClick={() => setTheme(nextTheme(theme))} aria-label="Change theme">
+            <button className="btn sm" onClick={() => setTheme(nextTheme(theme))} title="Change the colour theme">
               Theme: {themeLabel(theme)}
             </button>
             <button className="btn sm" onClick={() => setPaletteOpen(true)} aria-label="Search portfolio">

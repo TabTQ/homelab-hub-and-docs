@@ -122,7 +122,7 @@ function App() {
           <span className="t">{page.title}</span>
         </span>
         <div className="vh-actions">
-          <button className="btn sm" onClick={() => setChoice(nextTheme(choice))} aria-label="Change theme">
+          <button className="btn sm" onClick={() => setChoice(nextTheme(choice))} title="Change the colour theme">
             Theme: {themeLabel(choice)}
           </button>
         </div>

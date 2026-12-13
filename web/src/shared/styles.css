@@ -3216,3 +3216,213 @@ td.after.accent {
   color: var(--bad);
   font-weight: 600;
 }
+
+/* ---- shared app structure (Dialog, toasts, shell, dashboard controls) ----
+   Structural only: positioning and states. Colours come from the existing tokens so a restyle can replace these. */
+
+/* Native <dialog>: the element itself is an invisible full-screen box in the top layer; the .overlay inside it keeps
+   drawing the backdrop and placing the panel exactly as before. */
+dialog.hub-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+dialog.hub-dialog:not([open]) {
+  display: none;
+}
+dialog.hub-dialog::backdrop {
+  background: transparent;
+}
+dialog.hub-dialog [data-variant]:focus {
+  outline: none;
+}
+dialog.hub-dialog-drawer > .overlay {
+  place-items: stretch end;
+  padding: 0;
+}
+@media (max-width: 700px) {
+  dialog.hub-dialog-sheet > .overlay {
+    place-items: end stretch;
+    padding: 0;
+  }
+  dialog.hub-dialog-sheet > .overlay > .dialog {
+    width: 100%;
+    max-height: 92dvh;
+  }
+}
+
+/* Toast queue: one fixed stack; each toast is a block inside it. */
+.toasts {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+.toasts .toast {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+.toast-error {
+  border-color: var(--bad);
+}
+.toast-success {
+  border-color: color-mix(in srgb, var(--good, var(--accent)) 60%, var(--line));
+}
+.toast-msg {
+  flex: 1 1 auto;
+}
+.toast-x {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.toast-x:hover {
+  color: var(--ink);
+}
+
+/* App shell: the nav list keeps the old flat layout (li boxes take no space). */
+.nav-list {
+  display: contents;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nav-list > li {
+  display: contents;
+}
+.nav-badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 1.6em;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-align: center;
+}
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  z-index: 300;
+  padding: 8px 12px;
+  background: var(--surface2);
+  color: var(--ink);
+  border: 1px solid var(--accent);
+}
+.skip-link:focus {
+  top: 8px;
+}
+.app-main:focus {
+  outline: none;
+}
+.error-box {
+  margin: 24px auto;
+}
+.mrow-inline {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* Dashboard: collapsible groups, visible status detail, live state, empty state, compact density. */
+.grp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.grp-chev {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+.grp.collapsed .grp-chev {
+  transform: rotate(-90deg);
+}
+.st-detail {
+  display: block;
+  font-size: 11px;
+  color: var(--bad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-state.reconnecting,
+.live-state.signed-out {
+  color: var(--warn, var(--bad));
+}
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.kb-help {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.kb-row {
+  display: contents;
+}
+.kb-help dt kbd,
+.kb-help kbd {
+  font-family: var(--f-mono);
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+}
+.kb-help dd {
+  margin: 0;
+}
+html[data-density="compact"] .item {
+  --tile-h: 44px;
+}
+html[data-density="compact"] .item.hasw {
+  --tile-h: 76px;
+}
+html[data-density="compact"] .items {
+  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+}
+html[data-density="compact"] .ico {
+  width: 26px;
+  height: 26px;
+}

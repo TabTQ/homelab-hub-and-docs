@@ -1,23 +1,23 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../shared/fonts";
 import "../shared/styles.css";
-import { ToastProvider } from "../shared/components/Toast";
+import { installChunkReload, Root } from "../shared/app/Root";
+import { useServiceWorkerUpdates } from "../shared/app/serviceWorker";
+import { createQueryClient } from "../shared/query";
 import { App } from "./App";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ToastProvider>
-      <App />
-    </ToastProvider>
-  </StrictMode>,
-);
+installChunkReload();
+const client = createQueryClient();
 
-// Installable app: only where the browser allows service workers (https, or localhost). Over plain http on the LAN the site still works.
-if (import.meta.env.PROD && "serviceWorker" in navigator && window.isSecureContext) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* not installable here; the site works anyway */
-    });
-  });
+// Installable app: only where the browser allows service workers (https, or localhost). Over plain http on the LAN the
+// site still works. A deploy brings a new worker, and the toast offers to reload into the new version.
+function WithUpdates() {
+  useServiceWorkerUpdates("/sw.js");
+  return <App />;
 }
+
+createRoot(document.getElementById("root")!).render(
+  <Root client={client}>
+    <WithUpdates />
+  </Root>,
+);

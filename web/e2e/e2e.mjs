@@ -181,7 +181,7 @@ describe("dashboard", () => {
     await login(page);
     // Stone (dark) is the default and has no data-theme attribute; one click switches to Parchment (light).
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
-    await page.getByRole("button", { name: "Change theme" }).click(); // stone -> parchment
+    await page.getByRole("button", { name: /^Theme:/ }).click(); // stone -> parchment
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
     assert.match(bg, /rgb\(231, 225, 213\)/);

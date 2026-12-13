@@ -12,6 +12,19 @@ export function loadTheme(): ThemeChoice {
   }
 }
 
+/** Browser chrome colour per theme (the page background). The boot script in public/theme-boot.js uses the same values. */
+export const THEME_COLORS = { dark: "#04090b", light: "#e7e1d5" } as const;
+
+function setThemeColor(light: boolean): void {
+  let m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!m) {
+    m = document.createElement("meta");
+    m.name = "theme-color";
+    document.head.appendChild(m);
+  }
+  m.content = light ? THEME_COLORS.light : THEME_COLORS.dark;
+}
+
 let stopWatching: (() => void) | null = null;
 
 function osPrefersLight(): boolean {
@@ -29,6 +42,7 @@ export function applyTheme(t: ThemeChoice): void {
   const set = (light: boolean) => {
     if (light) root.dataset.theme = "light";
     else root.removeAttribute("data-theme");
+    setThemeColor(light);
   };
   if (t === "system") {
     set(osPrefersLight());

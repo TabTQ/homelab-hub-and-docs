@@ -1,10 +1,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { themeBoot } from "./vite.shared";
 
 // The Docs editor app (docs-internal on the Docs LXC). The editor (TipTap) and Mermaid are lazy chunks.
 export default defineConfig({
   root: "src/docs-internal",
-  plugins: [react()],
+  plugins: [react(), themeBoot()],
   build: {
     outDir: "../../dist/docs-internal",
     emptyOutDir: true,
