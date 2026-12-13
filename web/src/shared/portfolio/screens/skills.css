@@ -202,18 +202,16 @@
   text-align: right;
 }
 .skills .badge .d {
-  width: 46px;
-  height: 46px;
-  transform: rotate(45deg);
-  border: 1px solid var(--accent);
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-btn);
   display: grid;
   place-items: center;
-  background: radial-gradient(closest-side, var(--accent-soft), transparent);
-  box-shadow: var(--glow);
-  margin: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  margin: 6px;
 }
 .skills .badge .d b {
-  transform: rotate(-45deg);
   font: 600 1.3rem var(--f-display);
   font-variant-numeric: lining-nums;
 }
@@ -315,12 +313,9 @@
 }
 .skills .sk-panel {
   position: relative;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface2) 80%, transparent),
-    color-mix(in srgb, var(--surface) 92%, transparent)
-  );
+  background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: var(--r-card);
   padding: 14px 16px;
   align-self: start;
 }

@@ -118,14 +118,10 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-card);
   border: 1px solid color-mix(in srgb, var(--tier) 55%, var(--line));
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--panel);
   min-width: 0;
-}
-.pf .sc .card::before,
-.pf .sc .card::after {
-  display: none;
 }
 .pf .sc .card-head {
   --head-h: 9.5rem;
@@ -407,14 +403,10 @@
   transform: none;
   z-index: auto;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  box-shadow: none;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
   transition: none;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface2) 80%, transparent),
-    color-mix(in srgb, var(--surface) 92%, transparent)
-  );
+  background: var(--panel);
   padding: 16px 18px;
 }
 

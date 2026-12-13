@@ -543,11 +543,8 @@ canvas.embers {
   margin: 6px 0 0;
   padding: 4px 18px;
   border: 1px solid var(--line);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface2) 80%, transparent),
-    color-mix(in srgb, var(--surface) 92%, transparent)
-  );
+  border-radius: var(--r-card);
+  background: var(--panel);
 }
 .about-facts > div {
   display: grid;
@@ -585,44 +582,19 @@ canvas.embers {
   font-variant-numeric: lining-nums;
 }
 
-/* cards and the skill panel take the stone panel look */
+/* cards and the skill panel take the rounded card look */
 .pf main .card,
 .pf .pf-body .card {
   display: block;
   margin-top: 0;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface2) 80%, transparent),
-    color-mix(in srgb, var(--surface) 92%, transparent)
-  );
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-top: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
 }
-.pf .page .card::before,
-.pf .page .card::after {
-  content: "";
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--accent);
-  opacity: 0.6;
-  pointer-events: none;
-}
-.pf .page .card::before {
-  top: -1px;
-  left: -1px;
-  border-right: 0;
-  border-bottom: 0;
-}
-.pf .page .card::after {
-  bottom: -1px;
-  right: -1px;
-  border-left: 0;
-  border-top: 0;
-}
-.pf .page .card .card::before,
-.pf .page .card .card::after {
-  display: none;
+.pf .page .card .card {
+  border-radius: var(--r-tile);
+  box-shadow: none;
 }
 .pf .page .panel {
   border-top: 1px solid var(--line);
@@ -632,23 +604,22 @@ canvas.embers {
   font-weight: 500;
 }
 .pf .chip {
-  border-radius: var(--r-sm);
+  border-radius: 999px;
 }
 .pf .sk {
   border-radius: var(--r-sm);
 }
 .pf .stat {
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tile);
 }
 
 /* ---- tour ---- */
 .tour-spot {
   position: fixed;
   z-index: 60;
-  border: 1px solid var(--accent);
-  box-shadow:
-    0 0 0 200vmax rgba(2, 6, 8, 0.78),
-    var(--glow);
+  border: 2px solid var(--accent);
+  border-radius: var(--r-tile);
+  box-shadow: 0 0 0 200vmax rgba(2, 6, 8, 0.72);
   pointer-events: none;
   transition: all 0.45s ease;
 }
@@ -883,12 +854,9 @@ canvas.embers {
   width: 44px;
   height: 44px;
   flex: none;
-  transform: rotate(45deg);
-  border: 1px solid var(--accent);
+  border-radius: var(--r-btn);
+  background: var(--accent-soft);
   color: var(--accent);
-}
-.pf .sc-dic svg {
-  transform: rotate(-45deg);
 }
 .pf .sc-hic {
   vertical-align: -3px;
@@ -937,32 +905,9 @@ canvas.embers {
   aspect-ratio: 1 / 1.06;
   margin: 0 0 16px;
   border: 1px solid var(--line);
+  border-radius: var(--r-card);
   overflow: hidden;
-  background:
-    radial-gradient(90% 80% at 50% 35%, rgba(79, 209, 184, 0.22), rgba(6, 127, 114, 0.06) 60%, transparent 85%),
-    color-mix(in srgb, var(--surface) 80%, transparent);
-}
-.who-portrait::before,
-.who-portrait::after {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--accent);
-  pointer-events: none;
-}
-.who-portrait::before {
-  top: -1px;
-  left: -1px;
-  border-right: 0;
-  border-bottom: 0;
-}
-.who-portrait::after {
-  bottom: -1px;
-  right: -1px;
-  border-left: 0;
-  border-top: 0;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
 }
 .who-portrait .fig {
   -webkit-mask-image: linear-gradient(#000 78%, transparent 100%);
@@ -981,7 +926,7 @@ canvas.embers {
   mask-position: 50% 100%;
 }
 :root[data-theme="light"] .who-portrait {
-  background: radial-gradient(90% 80% at 50% 35%, rgba(6, 127, 114, 0.14), transparent 80%), var(--surface);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
 }
 .crest-ring .core-crest {
   position: absolute;
@@ -995,7 +940,6 @@ canvas.embers {
 .crest-ring .core-crest svg {
   width: 40%;
   height: auto;
-  filter: drop-shadow(0 0 18px rgba(79, 209, 184, 0.55));
   animation: crestglow 6s ease-in-out infinite;
 }
 :root[data-theme="light"] .crest-ring .core-crest svg {
