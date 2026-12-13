@@ -174,6 +174,8 @@ export function useDockerAction(onDone: () => void, onUnauthorized: () => void) 
         title={p.title}
         onClose={close}
         wide
+        icon={destructive ? "alert" : "docker"}
+        tone={destructive ? "bad" : "accent"}
         actions={
           <>
             <button className="btn" onClick={close} disabled={phase.busy}>
@@ -184,7 +186,7 @@ export function useDockerAction(onDone: () => void, onUnauthorized: () => void) 
                 Start again
               </button>
             ) : (
-              <button className={"btn " + (destructive ? "danger" : "pri")} disabled={!ready} onClick={submit}>
+              <button className={"btn " + (destructive ? "danger solid" : "pri")} disabled={!ready} onClick={submit}>
                 {phase.busy ? "Working…" : destructive ? "Yes, do it" : "Confirm"}
               </button>
             )}

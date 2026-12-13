@@ -934,74 +934,50 @@ h3 {
 
 /* ---- login ---- */
 .login {
-  width: min(380px, 100%);
+  width: min(400px, 100%);
   margin: 14vh auto 0;
   text-align: center;
-  padding: 30px 28px;
+  padding: 32px 28px 28px;
   position: relative;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface2) 80%, transparent),
-    color-mix(in srgb, var(--surface) 92%, transparent)
-  );
+  background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-pop);
 }
-.login::before,
-.login::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--accent);
-  opacity: 0.7;
-  pointer-events: none;
-}
-.login::before {
-  top: -1px;
-  left: -1px;
-  border-right: 0;
-  border-bottom: 0;
-}
-.login::after {
-  bottom: -1px;
-  right: -1px;
-  border-left: 0;
-  border-top: 0;
-}
-.login .crest {
-  width: 64px;
-  height: 64px;
+.login .crest,
+.login .login-logo {
+  width: 48px;
+  height: 48px;
   color: var(--accent);
-  filter: drop-shadow(0 0 14px rgba(79, 209, 184, 0.5));
 }
 .login h1,
 .login h2 {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .login h1 {
-  font-size: 1.9rem;
+  font: 600 1.6rem/1.2 var(--f-display);
+}
+.login h2.eyebrow {
+  font: 400 14px var(--f-body);
+  color: var(--muted);
+  margin-top: 6px;
 }
 .login label {
   display: block;
   text-align: left;
-  margin: 16px 0 6px;
-  font: 500 12px var(--f-body);
-  color: var(--muted);
+  margin: 18px 0 6px;
+  font: 500 13px var(--f-body);
+  color: var(--ink);
 }
 .login input {
   width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.25);
-}
-:root[data-theme="light"] .login input {
-  background: rgba(255, 255, 255, 0.5);
+  min-height: 48px;
+  padding: 0 14px;
 }
 .login .btn {
   width: 100%;
   justify-content: center;
-  padding: 10px;
+  margin-top: 18px;
 }
 .login .err {
   color: var(--bad);
@@ -1603,7 +1579,7 @@ td.after.accent {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 8, 0.72);
+  background: var(--scrim);
   display: grid;
   place-items: start center;
   --ov-top: min(12vh, 80px);
@@ -1616,36 +1592,26 @@ td.after.accent {
   background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: 20px;
   width: min(620px, 100%);
-  box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.45),
-    var(--glow);
+  box-shadow: var(--shadow-pop);
   overflow-x: hidden;
   overflow-y: auto;
   max-height: calc(100dvh - var(--ov-top, 16px) - 16px);
 }
 .dialog > input[type="text"] {
   width: 100%;
+  min-height: 52px;
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
-  padding: 14px 16px;
+  border-radius: 0;
+  padding: 0 18px;
+  font-size: 15px;
 }
 .dialog > input[type="text"]:focus {
   outline: none;
   border-bottom-color: var(--accent);
-}
-.dialog::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 14px;
-  height: 14px;
-  border-top: 1px solid var(--accent);
-  border-left: 1px solid var(--accent);
-  pointer-events: none;
 }
 .res {
   max-height: 50vh;
@@ -1662,15 +1628,17 @@ td.after.accent {
   gap: 10px;
   align-items: center;
   width: 100%;
+  min-height: 44px;
   text-align: left;
   background: none;
   border: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  color: var(--ink);
 }
 .res button[aria-selected="true"] {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--accent);
 }
 .res .hint {
   margin-left: auto;
@@ -1686,21 +1654,40 @@ td.after.accent {
   color: var(--muted);
 }
 .modal {
-  padding: 20px 20px 0;
+  padding: 24px 24px 0;
 }
 .modal > :last-child:not(.mrow) {
   margin-bottom: 20px;
 }
 .modal h2 {
-  font: 600 1.3rem var(--f-display);
+  font: 600 1.25rem/1.3 var(--f-display);
   margin: 0 0 6px;
+}
+/* The round icon above a confirm dialog's title. */
+.modal-ico {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  margin-bottom: 14px;
+}
+.modal-ico.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.modal-ico.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .impact {
   margin: 12px 0;
   padding: 12px 14px;
-  background: var(--surface2);
+  background: var(--panel2);
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tile);
   font-size: 14px;
 }
 .impact div {
@@ -1712,28 +1699,27 @@ td.after.accent {
   margin: 14px 0 6px;
   font-weight: 500;
 }
-.modal input[type="text"] {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 9px 12px;
+.modal input[type="text"],
+.modal input[type="password"] {
+  min-height: 48px;
+  padding: 0 14px;
   width: 100%;
   font: 500 1rem var(--f-mono);
-  background: var(--bg);
 }
 .mrow {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
   margin-top: 14px;
-  padding: 12px 0 20px;
+  padding: 14px 0 22px;
   flex-wrap: wrap;
   position: sticky;
   bottom: 0;
-  background: var(--surface);
+  background: var(--panel);
   border-top: 1px solid var(--line);
 }
 .audit {
-  font: 400 11.5px var(--f-mono);
+  font: 400 12px var(--f-mono);
   color: var(--muted);
   margin-top: 12px;
 }
@@ -1743,41 +1729,30 @@ td.after.accent {
 .result.bad {
   color: var(--bad);
 }
+/* Toasts: dark ink on light, light ink on dark (the inverse of the page), with a coloured dot for the kind. */
 .toast {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  background: var(--panel);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  padding: 10px 18px 10px 16px;
+  background: var(--ink);
+  color: var(--bg);
+  border: 0;
+  border-radius: var(--r-tile);
+  padding: 10px 12px 10px 16px;
+  min-height: 48px;
   z-index: 200;
   font-size: 14px;
   max-width: calc(100% - 32px);
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.4),
-    var(--glow);
+  box-shadow: var(--shadow-pop);
 }
 .toast::before {
   content: "";
-  position: absolute;
-  top: -1px;
-  left: -1px;
-  width: 12px;
-  height: 12px;
-  border-top: 1px solid var(--accent);
-  border-left: 1px solid var(--accent);
-}
-.toast::after {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  right: -1px;
-  width: 12px;
-  height: 12px;
-  border-bottom: 1px solid var(--accent);
-  border-right: 1px solid var(--accent);
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 /* ---- editor drawer and forms ---- */
@@ -1788,17 +1763,19 @@ td.after.accent {
   bottom: 0;
   width: min(560px, 100%);
   background: var(--panel);
-  border-left: 1px solid var(--accent);
+  border-left: 1px solid var(--line);
+  border-radius: 20px 0 0 20px;
   z-index: 90;
   display: flex;
   flex-direction: column;
-  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
 }
 .drawer > header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 18px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--line);
 }
 .drawer .body {
@@ -1819,8 +1796,8 @@ td.after.accent {
 .field label,
 .field .lbl {
   display: block;
-  font-weight: 500;
-  margin: 0 0 4px;
+  font: 500 13px var(--f-body);
+  margin: 0 0 6px;
 }
 .cfg .help {
   color: var(--muted);
@@ -1838,21 +1815,25 @@ td.after.accent {
 }
 .field input[type="text"],
 .field input[type="number"],
+.field input[type="password"],
+.field input[type="url"],
 .field textarea,
 .field select {
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-btn);
+  background: var(--panel);
 }
 .field textarea {
+  padding: 10px 12px;
   min-height: 90px;
   resize: vertical;
   font-family: var(--f-body);
 }
 .field textarea.mono {
-  font: 12.5px/1.5 var(--f-mono);
+  font: 13px/1.5 var(--f-mono);
   min-height: 120px;
 }
 .field .req {
@@ -1862,12 +1843,12 @@ td.after.accent {
 /* ---- config editor ---- */
 /* The editor surface stays plain in both themes so code is easy to read. Only its frame and gutters follow the theme. */
 :root {
-  --ed-bg: #020607;
-  --ed-ink: #d6e4e0;
+  --ed-bg: var(--code-bg);
+  --ed-ink: var(--code-ink);
 }
 :root[data-theme="light"] {
-  --ed-bg: #fbf9f4;
-  --ed-ink: #1d2221;
+  --ed-bg: #fbfcfb;
+  --ed-ink: #13201e;
 }
 .cfg-side > header {
   display: flex;
@@ -1877,7 +1858,7 @@ td.after.accent {
   margin-bottom: 10px;
 }
 .cfg-side > header h3 {
-  font: 600 1.15rem var(--f-display);
+  font: 600 16px var(--f-display);
 }
 .cfg {
   display: grid;
@@ -1890,9 +1871,28 @@ td.after.accent {
     grid-template-columns: 1fr;
   }
 }
+/* The editor's button row: a card that sticks to the top while there are unsaved changes. */
+.cfg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  box-shadow: var(--shadow);
+}
+.cfg-bar.dirty {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  border-color: var(--accent);
+}
 .cm-host {
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tile);
   background: var(--ed-bg);
   overflow: hidden;
   min-height: 420px;
@@ -1903,6 +1903,7 @@ td.after.accent {
 }
 .cm-host .cm-editor.cm-focused {
   outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .issues {
   list-style: none;
@@ -1917,7 +1918,7 @@ td.after.accent {
   gap: 8px;
 }
 .issues .lv {
-  font: 600 10.5px var(--f-mono);
+  font: 600 12px var(--f-mono);
 }
 .issues .lv.error {
   color: var(--bad);
@@ -1952,7 +1953,7 @@ td.after.accent {
   background: var(--ed-bg);
   color: var(--ed-ink);
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-btn);
   font: 12px/1.5 var(--f-mono);
   overflow: auto;
   max-height: 40vh;
@@ -1964,23 +1965,34 @@ td.after.accent {
 .diff .del {
   background: color-mix(in srgb, var(--bad) 20%, transparent);
 }
+/* Tabs: the same tray as the segmented control. */
 .tabs {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 14px;
+  display: inline-flex;
   flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  margin: 0 0 14px;
+  border-radius: var(--r-btn);
+  background: var(--panel2);
+  border: 1px solid var(--line);
 }
 .tabs button {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  padding: 6px 14px;
-  border-radius: var(--r-sm);
-  font: 500 12px var(--f-body);
+  border: 0;
+  background: transparent;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font: 500 13px var(--f-body);
+  color: var(--muted);
 }
-.tabs button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs button[aria-pressed="true"],
+.tabs button[aria-selected="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
 }
 .ico.glyph {
   background: transparent;
@@ -2005,14 +2017,15 @@ td.after.accent {
   max-height: 40vh;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-btn);
 }
 .pick label {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   margin: 0;
-  padding: 8px 12px;
+  min-height: 44px;
+  padding: 0 12px;
   font-weight: 400;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
@@ -2025,7 +2038,7 @@ td.after.accent {
 }
 .pick .tagx {
   margin-left: auto;
-  font: 500 10.5px var(--f-mono);
+  font: 500 12px var(--f-mono);
   color: var(--muted);
 }
 
@@ -2071,10 +2084,11 @@ td.after.accent {
   color: var(--muted);
 }
 .term-select {
-  padding: 5px 8px;
-  border: 1px solid var(--line);
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
   border-radius: var(--r-sm);
-  background: var(--surface);
+  background: var(--panel);
 }
 .term-ended {
   margin: 0 0 8px;
@@ -2088,7 +2102,7 @@ td.after.accent {
   width: max-content;
   max-width: calc(100% - 16px);
   z-index: 5;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-pop);
 }
 .term-note {
   font-size: 13px;
@@ -2099,11 +2113,11 @@ td.after.accent {
   position: relative;
   flex: 1 1 auto;
   min-height: 240px;
-  margin: 0 clamp(16px, 3vw, 56px);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: #010405;
-  color: #d6e4e0;
+  margin: 0 clamp(16px, 3vw, 36px);
+  border: 1px solid var(--code-line);
+  border-radius: var(--r-tile);
+  background: var(--code-bg);
+  color: var(--code-ink);
   overflow: hidden;
 }
 .term-page:not(.live) .term-box {
@@ -2137,7 +2151,7 @@ td.after.accent {
   max-width: 60ch;
 }
 .term-intro .sub {
-  color: #8b9b98;
+  color: var(--code-muted);
 }
 .term-intro .sub {
   margin: 0;
@@ -2146,7 +2160,7 @@ td.after.accent {
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding: 8px clamp(16px, 3vw, 56px);
+  padding: 8px clamp(16px, 3vw, 36px);
   flex: none;
   scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
@@ -2154,9 +2168,9 @@ td.after.accent {
 .term-key {
   flex: none;
   min-width: 44px;
-  height: 38px;
-  padding: 0 10px;
-  background: var(--surface);
+  height: 40px;
+  padding: 0 12px;
+  background: var(--panel2);
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   font: 500 13px var(--f-mono);
@@ -2172,7 +2186,6 @@ td.after.accent {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  box-shadow: var(--glow);
 }
 .term-key[disabled] {
   opacity: 0.45;
@@ -2189,9 +2202,9 @@ td.after.accent {
 }
 .term-ev {
   font: 500 12px var(--f-body);
-  padding: 1px 6px;
-  border-radius: var(--r-sm);
-  background: var(--surface2);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--panel2);
 }
 .term-ev-denied {
   color: var(--bad);
@@ -2201,10 +2214,8 @@ td.after.accent {
 }
 .term-pw {
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
+  min-height: 48px;
+  padding: 0 14px;
   font: 500 1rem var(--f-mono);
 }
 .term-off {
@@ -3244,6 +3255,10 @@ dialog.hub-dialog-drawer > .overlay {
   place-items: stretch end;
   padding: 0;
 }
+dialog.hub-dialog-drawer > .overlay > .dialog {
+  border-radius: 20px 0 0 20px;
+}
+/* Phones: a dialog becomes a bottom sheet with rounded top corners and a handle. */
 @media (max-width: 700px) {
   dialog.hub-dialog-sheet > .overlay {
     place-items: end stretch;
@@ -3252,6 +3267,27 @@ dialog.hub-dialog-drawer > .overlay {
   dialog.hub-dialog-sheet > .overlay > .dialog {
     width: 100%;
     max-height: 92dvh;
+    border-radius: 26px 26px 0 0;
+    border-bottom: 0;
+    padding-top: 14px;
+  }
+  dialog.hub-dialog-sheet > .overlay > .dialog::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 999px;
+    background: var(--line);
+  }
+  dialog.hub-dialog-sheet .mrow {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  dialog.hub-dialog-sheet .mrow .btn {
+    flex: 1 1 140px;
+    min-height: 50px;
   }
 }
 
@@ -3281,11 +3317,20 @@ dialog.hub-dialog-drawer > .overlay {
   gap: 12px;
   pointer-events: auto;
 }
-.toast-error {
-  border-color: var(--bad);
+.toast-error::before {
+  background: var(--bad);
 }
-.toast-success {
-  border-color: color-mix(in srgb, var(--good, var(--accent)) 60%, var(--line));
+.toast-success::before {
+  background: var(--ok);
+}
+.toast .toast-act {
+  background: transparent;
+  color: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--bg) 35%, transparent);
+}
+.toast .toast-act:hover {
+  background: color-mix(in srgb, var(--bg) 12%, transparent);
+  color: var(--bg);
 }
 .toast-msg {
   flex: 1 1 auto;
@@ -3293,14 +3338,19 @@ dialog.hub-dialog-drawer > .overlay {
 .toast-x {
   background: none;
   border: 0;
-  color: var(--muted);
+  border-radius: 8px;
+  color: color-mix(in srgb, var(--bg) 70%, var(--ink));
   font-size: 18px;
   line-height: 1;
-  padding: 2px 4px;
+  min-width: 32px;
+  min-height: 32px;
   cursor: pointer;
 }
 .toast-x:hover {
-  color: var(--ink);
+  color: var(--bg);
+}
+.toast :focus-visible {
+  outline-color: var(--bg);
 }
 
 /* ---- app shell (Fjord): sidebar with an icon rail, top bar, phone tab bar ---- */
@@ -3697,6 +3747,30 @@ dialog.hub-dialog-drawer > .overlay {
   }
   .app-main {
     padding: 16px 16px calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Terminal: the page fills the height beside the sidebar instead of sitting in the padded page flow. */
+.app-body.term-body {
+  height: 100vh;
+  height: 100dvh;
+}
+.app-body.term-body > .app-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 10px;
+}
+.app-body.term-body > .app-main > .term-page {
+  flex: 1 1 auto;
+}
+@media (max-width: 759.98px) {
+  .app-body.term-body {
+    min-height: 0;
+    height: calc(100dvh - var(--tabbar-h) - env(safe-area-inset-bottom, 0px));
+  }
+  .app-body.term-body > .app-main {
+    padding: 10px 0 6px;
   }
 }
 /* The plain top strip (the portfolio editor in Docs). */

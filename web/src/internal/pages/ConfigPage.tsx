@@ -358,7 +358,7 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
       )}
       <div className="cfg">
         <div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px", alignItems: "center" }}>
+          <div className={"cfg-bar" + (dirty && !readOnly ? " dirty" : "")}>
             <button
               className="btn pri"
               disabled={readOnly || !dirty || busy || errors.length > 0}
@@ -410,7 +410,8 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
             >
               Remove action
             </button>
-            <span className="state" aria-live="polite">
+            <span className={"pill cfg-state" + (readOnly ? "" : dirty ? " warn" : " up")} aria-live="polite">
+              <span className={"dot " + (readOnly ? "unknown" : dirty ? "warn" : "up")} aria-hidden="true" />
               {readOnly ? "read-only" : dirty ? "unsaved changes" : "saved"}
             </span>
           </div>

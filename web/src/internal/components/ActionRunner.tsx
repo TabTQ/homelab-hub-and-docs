@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../../shared/api";
 import { useLatest } from "../../shared/app/useLatest";
+import { Icon } from "../../shared/app/icons";
 import { Dialog } from "../../shared/components/Dialog";
 import type { Executed, Prepared, TaskStatus } from "../../shared/types";
 import { useToast } from "../../shared/components/Toast";
@@ -118,8 +119,12 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
     const left = Math.max(0, Math.round((Date.parse(p.expiresAt) - now) / 1000));
     const expired = left <= 0;
     const okTyped = !p.word || phase.typed.trim() === p.word;
+    const risky = !!p.word || p.kind !== "wake";
     body = (
       <div className="modal">
+        <span className={"modal-ico" + (risky ? " bad" : "")} aria-hidden="true">
+          <Icon name={risky ? "alert" : "power"} size={22} />
+        </span>
         <div className="eyebrow">
           {p.kind === "wake" ? "Wake-on-LAN" : p.kind === "node" ? "Proxmox host power" : "Guest control"}
         </div>
@@ -169,7 +174,7 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
           ) : (
             <button
               ref={confirmBtn}
-              className={"btn " + (p.word || p.kind !== "wake" ? "danger" : "pri")}
+              className={"btn " + (risky ? "danger solid" : "pri")}
               disabled={!okTyped}
               onClick={() => execute(p, phase.typed)}
             >
@@ -230,6 +235,7 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
           labelledBy={phase.kind === "confirm" ? "ar-title" : undefined}
           role={phase.kind === "confirm" ? "alertdialog" : "dialog"}
           dismissible={phase.kind !== "running"}
+          variant="sheet"
           onClose={close}
         >
           {body}
