@@ -22,7 +22,7 @@ groups:
   # the servers
   - name: Servers
     items:
-      - {name: Grafana, href: "http://192.168.10.101:3000/"}   # metrics
+      - {name: Grafana, href: "http://192.0.2.101:3000/"}   # metrics
       - name: Nested
         items: []
 actions: []
@@ -34,8 +34,8 @@ describe("addService", () => {
     const out = addService(BASE, {
       group: "Servers",
       name: "Portainer",
-      href: "http://192.168.10.101:9000/",
-      status: { kind: "tcp", target: "192.168.10.101:9000" },
+      href: "http://192.0.2.101:9000/",
+      status: { kind: "tcp", target: "192.0.2.101:9000" },
     }).text;
     expect(out).toContain("# My homelab");
     expect(out).toContain("# shown at the top");
@@ -44,7 +44,7 @@ describe("addService", () => {
     const doc = parse(out);
     const items = doc.groups[0].items;
     expect(items.map((i: any) => i.name)).toEqual(["Grafana", "Nested", "Portainer"]);
-    expect(items[2].status).toEqual({ tcp: "192.168.10.101:9000" });
+    expect(items[2].status).toEqual({ tcp: "192.0.2.101:9000" });
   });
   it("creates a new group when the name is new", () => {
     const doc = parse(addService(BASE, { group: "Media", name: "Jellyfin", href: "http://x:8096" }).text);
@@ -84,7 +84,7 @@ describe("addService", () => {
   });
   it("keeps a trailing comment on the last item and inserts after it", () => {
     const r = addService(BASE, { group: "Servers", name: "Z", href: "http://z" });
-    expect(r.text).toContain('      - {name: Grafana, href: "http://192.168.10.101:3000/"}   # metrics');
+    expect(r.text).toContain('      - {name: Grafana, href: "http://192.0.2.101:3000/"}   # metrics');
     expect(parse(r.text).groups[0].items.at(-1)).toEqual({ name: "Z", href: "http://z" });
   });
   it("adds into a nested empty list written as []", () => {
@@ -115,7 +115,7 @@ describe("addAction", () => {
       id: "wake-pve",
       label: "Wake Proxmox",
       mac: "AA:BB:CC:DD:EE:01",
-      icmp: "192.168.10.102",
+      icmp: "192.0.2.102",
       pin: true,
     }).text;
     const doc = parse(out);
@@ -125,7 +125,7 @@ describe("addAction", () => {
         label: "Wake Proxmox",
         type: "wol",
         mac: "AA:BB:CC:DD:EE:01",
-        status: { icmp: "192.168.10.102" },
+        status: { icmp: "192.0.2.102" },
       },
     ]);
     expect(doc.pinned).toEqual(["wake-pve"]);

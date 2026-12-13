@@ -36,9 +36,9 @@ const dashboard = {
       id: "g0",
       name: "Proxmox",
       entries: [
-        item("g0.0", "Proxmox VE", "https://192.168.10.102:8006", { widget: "proxmox" }),
-        item("g0.1", "Backup Server", "https://192.168.10.103:8007", { widget: "proxmoxbackupserver" }),
-        item("g0.2", "Prometheus", "http://192.168.10.110:9090", { widget: "prometheus" }),
+        item("g0.0", "Proxmox VE", "https://192.0.2.102:8006", { widget: "proxmox" }),
+        item("g0.1", "Backup Server", "https://192.0.2.103:8007", { widget: "proxmoxbackupserver" }),
+        item("g0.2", "Prometheus", "http://192.0.2.110:9090", { widget: "prometheus" }),
       ],
     },
     {
@@ -47,9 +47,9 @@ const dashboard = {
       name: "Home",
       entries: [
         item("g1.0", "Air outside", null, { widget: "airquality", statusId: null, description: "Delhi" }),
-        item("g1.1", "Grafana", "http://192.168.10.110:3000"),
-        item("g1.2", "qBittorrent", "http://192.168.10.120:8080", { widget: "qbittorrent" }),
-        item("g1.3", "Jellyfin", "http://192.168.10.121:8096"),
+        item("g1.1", "Grafana", "http://192.0.2.110:3000"),
+        item("g1.2", "qBittorrent", "http://192.0.2.120:8080", { widget: "qbittorrent" }),
+        item("g1.3", "Jellyfin", "http://192.0.2.121:8096"),
       ],
     },
     {
@@ -57,8 +57,8 @@ const dashboard = {
       id: "g2",
       name: "Network",
       entries: [
-        item("g2.0", "Router", "http://192.168.10.1"),
-        item("g2.1", "Pi-hole", "http://192.168.10.5/admin"),
+        item("g2.0", "Router", "http://192.0.2.1"),
+        item("g2.1", "Pi-hole", "http://192.0.2.5/admin"),
         item("g2.2", "Wake NAS", null, { action: "wake-nas", statusId: "action:wake-nas" }),
       ],
     },

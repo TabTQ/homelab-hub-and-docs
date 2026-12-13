@@ -781,7 +781,7 @@ function ServiceForm({
           id="sv-h"
           type="text"
           value={href}
-          placeholder="http://192.168.10.101:3000/"
+          placeholder="http://192.0.2.101:3000/"
           onChange={(e) => setHref(e.target.value)}
         />
       </div>
@@ -830,10 +830,10 @@ function ServiceForm({
             value={target}
             placeholder={
               kind === "tcp"
-                ? "192.168.10.101:3000"
+                ? "192.0.2.101:3000"
                 : kind === "http"
-                  ? "http://192.168.10.101:3000/"
-                  : "192.168.10.101"
+                  ? "http://192.0.2.101:3000/"
+                  : "192.0.2.101"
             }
             onChange={(e) => setTarget(e.target.value)}
           />
@@ -1117,7 +1117,7 @@ function ActionForm({
           id="ac-p"
           type="text"
           value={icmp}
-          placeholder="192.168.10.102"
+          placeholder="192.0.2.102"
           onChange={(e) => setIcmp(e.target.value)}
         />
       </div>

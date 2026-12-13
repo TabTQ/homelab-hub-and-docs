@@ -11,7 +11,7 @@ describe("util", () => {
   });
   it("only ever renders http(s) links", () => {
     expect(safeHref("https://x.dev/a")).toBe("https://x.dev/a");
-    expect(safeHref("http://192.168.10.5:3000/")).toBe("http://192.168.10.5:3000/");
+    expect(safeHref("http://192.0.2.5:3000/")).toBe("http://192.0.2.5:3000/");
     expect(safeHref("/portfolio")).toBe("/portfolio");
     for (const bad of [
       "javascript:alert(1)",
