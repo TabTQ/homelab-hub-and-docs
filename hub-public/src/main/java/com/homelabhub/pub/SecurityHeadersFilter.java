@@ -1,32 +1,20 @@
 package com.homelabhub.pub;
 
-import java.io.IOException;
-
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import java.util.Map;
 import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
 
+/** hub-public's headers: the shared public-app filter (web-common) with the portfolio's policy. */
 @Component
-public class SecurityHeadersFilter extends OncePerRequestFilter {
+public class SecurityHeadersFilter extends com.homelabhub.common.web.SecurityHeadersFilter {
 
-    @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Referrer-Policy", "no-referrer");
-        response.setHeader("X-Frame-Options", "DENY");
-        response.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                + "img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
-                + "form-action 'none'; frame-ancestors 'none'");
-        if (isHtmlDocument(request.getRequestURI())) {
-            // The page itself is a plain file with only a last-modified date, so browsers would otherwise keep an old copy for hours and
-            // keep loading the old scripts after a deploy. no-cache = ask every time; the server answers 304 when nothing changed.
-            response.setHeader("Cache-Control", "no-cache");
-        }
-        filterChain.doFilter(request, response);
+    static final String PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+            + "form-action 'none'; frame-ancestors 'none'";
+
+    public SecurityHeadersFilter() {
+        // The page itself is a plain file with only a last-modified date, so browsers would otherwise keep an old copy for hours and
+        // keep loading the old scripts after a deploy. no-cache = ask every time; the server answers 304 when nothing changed.
+        super(new Policy(PAGE_CSP, Map.of(), path -> false, SecurityHeadersFilter::isHtmlDocument));
     }
 
     /** The HTML document only: the hashed files under /assets keep their caching, and the data endpoint sets its own header. */

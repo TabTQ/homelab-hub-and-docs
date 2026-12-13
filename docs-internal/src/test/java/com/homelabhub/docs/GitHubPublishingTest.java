@@ -1,5 +1,6 @@
 package com.homelabhub.docs;
 
+import com.homelabhub.common.webapp.HubEmbed;
 import static com.homelabhub.docs.DocsClient.M;
 import static org.assertj.core.api.Assertions.assertThat;
 

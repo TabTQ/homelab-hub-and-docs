@@ -1,5 +1,7 @@
 package com.homelabhub.docspub;
 
+import com.homelabhub.common.webapp.BundlePolicy;
+import com.homelabhub.common.webapp.HubEmbed;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -33,9 +35,6 @@ public class DocsPublicController {
 
     private static final Pattern SHA = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern SPA_ASSET = Pattern.compile("[A-Za-z0-9._-]{1,120}");
-    static final Map<String, String> CDNS = Map.of(
-            "cdnjs", "https://cdnjs.cloudflare.com", "jsdelivr", "https://cdn.jsdelivr.net", "unpkg", "https://unpkg.com");
-
     private final DocsStore store;
 
     public DocsPublicController(DocsStore store) {
@@ -158,17 +157,9 @@ public class DocsPublicController {
                 .body(r);
     }
 
-    /** Same policy as docs-internal's WebappSettings.bundleCsp (D10). */
+    /** The shared policy (web-common), framed only by the page itself. */
     static String bundleCsp(JsonNode settings) {
-        StringBuilder src = new StringBuilder("'self'");
-        for (JsonNode c : settings.path("cdns")) {
-            String origin = CDNS.get(c.asText());
-            if (origin != null) {
-                src.append(' ').append(origin);
-            }
-        }
-        return "sandbox allow-scripts; default-src " + src + " data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; "
-                + "frame-ancestors 'self'; base-uri 'self'; form-action 'none'";
+        return BundlePolicy.csp(settings, "'self'");
     }
 
     private Path blob(String sha) {

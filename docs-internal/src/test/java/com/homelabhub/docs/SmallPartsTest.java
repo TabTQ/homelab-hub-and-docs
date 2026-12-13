@@ -75,15 +75,6 @@ class SmallPartsTest {
         assertThatThrownBy(() -> WebappSettings.validate(m.readTree("{\"display\":\"popup\"}"))).hasMessageContaining("Display");
     }
 
-    @Test
-    void hubEmbedScriptIsTheSameInBothApps() throws Exception {
-        Path other = Path.of("../docs-public/src/main/java/com/homelabhub/docspub/HubEmbed.java");
-        String theirs = Files.readString(other);
-        String script = theirs.substring(theirs.indexOf("\"\"\"") + 3, theirs.lastIndexOf("\"\"\""));
-        String mine = Files.readString(Path.of("src/main/java/com/homelabhub/docs/HubEmbed.java"));
-        assertThat(mine.substring(mine.indexOf("\"\"\"") + 3, mine.lastIndexOf("\"\"\""))).isEqualTo(script);
-    }
-
     static final class MutableClock extends Clock {
         Instant now;
 

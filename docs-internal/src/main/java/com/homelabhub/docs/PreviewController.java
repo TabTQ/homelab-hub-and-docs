@@ -1,5 +1,6 @@
 package com.homelabhub.docs;
 
+import com.homelabhub.common.webapp.HubEmbed;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;

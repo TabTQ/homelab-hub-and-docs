@@ -220,7 +220,14 @@ flowchart LR
     W3 -.->|portfolio editor| DI
     S --> PU
     S --> DI
+    C[web-common<br/>shared web pieces] --> PU
+    C --> IN
+    C --> DI
 ```
+
+`web-common` holds what several apps share: the SQLite backup (`VACUUM INTO`, integrity check, restore, off-box hook), the
+`X-Request-Id` filter, the RFC 9457 error bodies, the public apps' security-header filter, and the webapp bundle CSP and
+`hub-embed.js` (docs-internal and docs-public). It uses plain `java.sql` only, so the public apps' dependency bans still hold.
 
 `hub-internal` packages: `auth`, `legacy`, `wol`, `proxmox`, `config`, `status`, `dashboard`, `widgets`, `actions`,
 `budget`, `terminal`, `docker`, `backup`, `audit`. The `portfolio` package moved to `docs-internal` (`com.homelabhub.docs.portfolio`).
