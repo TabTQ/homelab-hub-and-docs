@@ -125,10 +125,10 @@ class StatusStreamTest {
     }
 
     @Test
-    void theNumberOfSimultaneousBrowsersIsCapped() throws Exception {
+    void theNumberOfStreamsPerClientIsCapped() throws Exception {
         List<HttpResponse<InputStream>> open = new ArrayList<>();
         try {
-            for (int i = 0; i < StatusStream.MAX_SUBSCRIBERS; i++) {
+            for (int i = 0; i < StatusStream.MAX_PER_CLIENT; i++) {
                 HttpResponse<InputStream> r = open(HttpClient.newHttpClient());
                 assertThat(r.statusCode()).isEqualTo(200);
                 open.add(r);

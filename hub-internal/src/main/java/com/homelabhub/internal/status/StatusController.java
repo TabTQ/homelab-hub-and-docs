@@ -29,8 +29,11 @@ class StatusController {
     }
 
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    ResponseEntity<SseEmitter> stream() {
-        SseEmitter e = stream.subscribe(Map.of("items", service.snapshot(), "generatedAt", Instant.now().toString()));
+    ResponseEntity<SseEmitter> stream(jakarta.servlet.http.HttpServletRequest req) {
+        // Capped per login session; with no session (auth mode none) per address.
+        var session = req.getSession(false);
+        String client = session != null ? "session:" + session.getId() : "addr:" + req.getRemoteAddr();
+        SseEmitter e = stream.subscribe(Map.of("items", service.snapshot(), "generatedAt", Instant.now().toString()), client);
         if (e == null) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
