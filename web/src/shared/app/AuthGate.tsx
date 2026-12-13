@@ -62,7 +62,10 @@ export function AuthGate({
       .catch(() => undefined) // signed out either way: the status read below tells the truth
       .finally(() => {
         setForceLogin(false);
-        qc.clear();
+        // Drop everything read with the old session, mark it signed out at once (the form shows without waiting), then
+        // ask the server. qc.clear() alone also dropped the status query, so nothing was asked again and the app stayed.
+        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
+        qc.setQueryData<AuthStatus>(qk.authStatus, (a) => (a ? { ...a, authenticated: false } : a));
         reload();
       });
   }, [qc, reload]);

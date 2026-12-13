@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backoffMs, parseEvent } from "./hooks";
+import { backoffMs, dashboardRefetchMs, parseEvent } from "./hooks";
 
 describe("status stream helpers", () => {
   it("backs off 1 s, 2 s, 4 s … up to 30 s", () => {
@@ -12,5 +12,14 @@ describe("status stream helpers", () => {
     expect(parseEvent<{ a: number }>('{"a":1}')).toEqual({ a: 1 });
     expect(parseEvent("<html>")).toBeNull();
     expect(parseEvent(undefined)).toBeNull();
+  });
+});
+
+describe("dashboardRefetchMs", () => {
+  const view = (health: string) => ({ config: { health } }) as unknown as Parameters<typeof dashboardRefetchMs>[0];
+  it("reads slowly while the file is fine and quickly while it has errors", () => {
+    expect(dashboardRefetchMs(undefined)).toBe(120_000);
+    expect(dashboardRefetchMs(view("ok"))).toBe(120_000);
+    expect(dashboardRefetchMs(view("using_last_good"))).toBe(10_000);
   });
 });

@@ -7,16 +7,21 @@ import type { DashboardView, StatusEntry, WidgetResponse } from "../shared/types
 
 type StatusItems = Record<string, StatusEntry>;
 
+/** How often the layout is read again: slowly while the file is fine, every 10 s while it has errors to fix. */
+export function dashboardRefetchMs(view: DashboardView | undefined): number {
+  return view && view.config.health !== "ok" ? 10_000 : 120_000;
+}
+
 /**
  * The dashboard layout (groups, actions, features). It changes only when dashboard.yaml changes: Config invalidates it
- * on save, and a slow background read (every 2 minutes while the tab is visible) picks up edits made over SSH. Live
- * status comes from the event stream, not from this.
+ * on save, and a background read while the tab is visible picks up edits made over SSH (every 2 minutes, or every 10 s
+ * while the file has errors, so the warning goes soon after the fix). Live status comes from the event stream.
  */
 export function useDashboard() {
   const q = useQuery({
     queryKey: qk.dashboard,
     queryFn: ({ signal }) => api<DashboardView>("/api/dashboard", { signal }),
-    refetchInterval: 120_000,
+    refetchInterval: (query) => dashboardRefetchMs(query.state.data),
     staleTime: 30_000,
   });
   const { refetch } = q;

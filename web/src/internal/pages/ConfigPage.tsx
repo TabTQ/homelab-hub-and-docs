@@ -361,9 +361,10 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
           <div className={"cfg-bar" + (dirty && !readOnly ? " dirty" : "")}>
             <button
               className="btn pri"
-              disabled={readOnly || !dirty || busy || errors.length > 0}
+              // A YAML syntax error is known here at once; the server's checks follow a moment later.
+              disabled={readOnly || !dirty || busy || errors.length > 0 || fmt.state === "error"}
               onClick={askSave}
-              title={errors.length ? "Fix the errors first" : "Ctrl+S"}
+              title={errors.length || fmt.state === "error" ? "Fix the errors first" : "Ctrl+S"}
             >
               Save…
             </button>

@@ -353,7 +353,8 @@ describe("docs: publishing", () => {
     await page.getByText("t1.example.test is free").waitFor();
     await page.locator(".dx-check", { hasText: "Router VLANs" }).filter({ hasText: "plain text" }).waitFor();
     await page.getByRole("button", { name: /^Publish v/ }).click();
-    await page.locator(".dx-meta .dx-pill.pub").waitFor();
+    // a page's publish state is in its status panel beside the text (.dx-meta is only on webapp pages)
+    await page.getByRole("complementary", { name: "Page status" }).locator(".state", { hasText: "Live" }).waitFor();
 
     const pub = await newPage();
     await pub.goto(`http://t1.example.test:${PUBPORT}/`);
@@ -402,7 +403,7 @@ describe("docs: publishing", () => {
     await page.locator(".dx-diff").waitFor();
     await page.goto(`${DOCS}/#/p/${ids.Networking}/publish`);
     await page.getByRole("button", { name: "Unpublish" }).click();
-    await page.locator(".dx-meta .dx-pill", { hasText: "internal" }).waitFor();
+    await page.getByRole("complementary", { name: "Page status" }).locator(".state", { hasText: "Internal" }).waitFor();
     assert.equal((await publicGet("t1.example.test", "/api/public/page")).status, 404);
     await page.close();
     expectNoProblems();

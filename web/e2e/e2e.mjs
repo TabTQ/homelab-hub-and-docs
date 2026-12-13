@@ -59,7 +59,10 @@ async function newPage(width = 1280, height = 900) {
   });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("requestfailed", (r) => {
-    if (!r.url().includes("/api/status/stream")) problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`);
+    // ERR_ABORTED is the app cancelling a read it no longer needs (leaving a page aborts its queries), not a failure.
+    const why = r.failure()?.errorText ?? "";
+    if (!r.url().includes("/api/status/stream") && !why.includes("ERR_ABORTED"))
+      problems.push(`requestfailed: ${r.url()} ${why}`);
   });
   page.on("response", (r) => {
     if (r.status() >= 500 || r.status() === 403 || r.status() === 404) problems.push(`HTTP ${r.status()}: ${r.url()}`);
@@ -332,11 +335,14 @@ describe("power actions", () => {
     expectNoProblems();
   });
 
-  test("Proxmox being unreachable is explained, not a blank error", async () => {
-    // stop the mock's answers by asking for a guest that does not exist via a fresh action would need config; instead check the legacy contract still works
+  test("a refused legacy toggle is explained, not a blank error", async () => {
+    // Only guests declared as proxmox-guest actions in dashboard.yaml may be toggled (suggestion 1), so an unknown one is
+    // refused before Proxmox is asked, with the legacy JSON shape and a reason.
     const r = await fetch(INT + "/toggle/pve/lxc/99999");
-    assert.equal(r.status, 500);
-    assert.equal((await r.json()).error, "Operation failed");
+    assert.equal(r.status, 403);
+    const body = await r.json();
+    assert.equal(body.error, "Forbidden");
+    assert.match(JSON.stringify(body), /declared as proxmox-guest actions in dashboard\.yaml/);
   });
 });
 
@@ -378,9 +384,11 @@ describe("config editor", () => {
     await page.getByText("unsaved changes").waitFor();
     await page.getByRole("button", { name: "Save…" }).click();
     await page.getByRole("dialog", { name: "Review your changes" }).waitFor();
+    // One entry in the standard block format is two lines: "- name: …" and "href: …".
     assert.equal(await page.locator(".diff-pre .del").count(), 0, "nothing removed");
-    assert.equal(await page.locator(".diff-pre .add").count(), 1, "exactly one line added");
-    assert.match(await page.locator(".diff-pre .add").innerText(), /Added by test/);
+    const added = await page.locator(".diff-pre .add").allInnerTexts();
+    assert.equal(added.length, 2, "only the new entry's two lines are added");
+    assert.match(added.join("\n"), /name: "?Added by test"?[\s\S]*href: "?http:\/\/127\.0\.0\.1:3910\/added"?/);
     await page.getByRole("button", { name: "Save these changes" }).click();
     await page.getByText(/Saved. The dashboard is using it now/).waitFor();
     await page.goto(INT + "/#/");
@@ -455,8 +463,9 @@ describe("removing from the config, dialogs on short screens, slugs, tile sizes"
     await page.getByRole("button", { name: "Save…" }).click();
     await page.getByRole("dialog", { name: "Review your changes" }).waitFor();
     assert.equal(await page.locator(".diff-pre .add").count(), 0, "nothing added");
-    assert.equal(await page.locator(".diff-pre .del").count(), 1, "exactly one line removed");
-    assert.match(await page.locator(".diff-pre .del").innerText(), /Added by test/);
+    const removed = await page.locator(".diff-pre .del").allInnerTexts();
+    assert.equal(removed.length, 2, "only that entry's two lines are removed");
+    assert.match(removed.join("\n"), /Added by test[\s\S]*\/added/);
     await page.getByRole("button", { name: "Save these changes" }).click();
     await page.getByText(/Saved. The dashboard is using it now/).waitFor();
     await page.goto(INT + "/#/");
@@ -715,7 +724,7 @@ describe("budget", () => {
       await page.locator(".bud-list b", { hasText: n }).waitFor();
     }
     await page.getByRole("button", { name: "Done" }).click();
-    await page.getByRole("heading", { level: 2, name: "Who pays whom" }).waitFor();
+    await page.getByRole("heading", { level: 3, name: "Who pays whom" }).waitFor();
     const people = (await bapi(page, "GET", "/people")).body;
     for (const p of people) budgetIds[p.name] = p.id;
     const { Anu: a, Ravi: r, Meera: m } = budgetIds;
@@ -1088,6 +1097,11 @@ async function waitTerm(page, text, timeout = 10000) {
 async function countInTerm(page, text) {
   return (await termRows(page)).split(text).length - 1;
 }
+/** Docker steps that can take over a host (deploy, run, remove, delete) ask for the dashboard password again (suggestion 2). */
+async function yesWithPassword(d) {
+  await d.getByLabel("Dashboard password").fill(PASS);
+  await d.getByRole("button", { name: "Yes, do it" }).click();
+}
 async function stepUp(page, password = PASS) {
   await page.getByRole("button", { name: /^(Connect|Reconnect)$/ }).click();
   await page.locator("#term-pw").fill(password);
@@ -1257,7 +1271,13 @@ describe(
       await other.goto(INT + "/");
       await other.getByRole("button", { name: "Sign out" }).click();
       await other.getByRole("heading", { name: "Sign in" }).waitFor();
-      await a.getByRole("alert").filter({ hasText: "signed out" }).waitFor();
+      // The terminal closes: it says so, or the next request finds the session gone and the sign-in form replaces the app.
+      await a
+        .getByRole("alert")
+        .filter({ hasText: "signed out" })
+        .or(a.getByRole("heading", { name: "Sign in" }))
+        .first()
+        .waitFor();
       await b.getByRole("button", { name: "Disconnect" }).click();
       await a.close();
       await b.close();
@@ -1498,7 +1518,7 @@ describe(
       await ed.getByRole("button", { name: "Create and deploy" }).click();
       const d = page.getByRole("dialog", { name: "Deploy whoami on Mock Pi" });
       await d.getByText("docker compose -p 'whoami'").waitFor();
-      await d.getByRole("button", { name: "Confirm" }).click();
+      await yesWithPassword(d);
       await page.getByRole("dialog").getByText("Container whoami-whoami-1 Started").waitFor();
       await page.getByRole("dialog").getByText("Deploy whoami: done.").waitFor();
       await page.getByRole("button", { name: "Close" }).click();
@@ -1558,7 +1578,7 @@ describe(
       const del = page.getByRole("dialog", { name: "Delete whoami on Mock Pi" });
       await del.getByText("NAMED VOLUMES").waitFor();
       await del.getByLabel(/Type whoami to confirm/).fill("whoami");
-      await del.getByRole("button", { name: "Yes, do it" }).click();
+      await yesWithPassword(del);
       await page.getByRole("dialog").getByText("Delete whoami: done.").waitFor();
       await page.getByRole("button", { name: "Close" }).click();
       await dockerRow(page, "whoami-whoami-1").waitFor({ state: "detached" });
@@ -1592,7 +1612,7 @@ describe(
         )
         .waitFor();
       assert.ok(!(await d.textContent()).includes("very-secret"));
-      await d.getByRole("button", { name: "Confirm" }).click();
+      await yesWithPassword(d);
       await page.getByRole("dialog").getByText("Pull complete").first().waitFor();
       await page.getByRole("dialog").getByText("Container started.").waitFor();
       await page.getByRole("button", { name: "Close" }).click();
@@ -1611,7 +1631,7 @@ describe(
         .getByRole("dialog")
         .getByLabel(/Type e2e-web/)
         .fill("e2e-web");
-      await page.getByRole("dialog").getByRole("button", { name: "Yes, do it" }).click();
+      await yesWithPassword(page.getByRole("dialog"));
       await page.getByRole("dialog").getByText("Removed e2e-web.").waitFor();
       await page.getByRole("button", { name: "Close" }).click();
       await r.waitFor({ state: "detached" });
