@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import { api } from "../../shared/api";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
   ActionView,
   DashboardView,
@@ -14,9 +13,10 @@ import { ago, fmtRate, fmtUptime, safeHref } from "../../shared/util";
 import { Icon } from "../components/Icon";
 import { WidgetLine } from "../components/WidgetLine";
 import { useRunAction } from "../components/ActionRunner";
-import { usePolling, useWidget } from "../hooks";
-import { useState as useS } from "react";
-import type { WidgetResponse } from "../../shared/types";
+import { useWidget, useWidgetTick, type StatusStream } from "../hooks";
+
+/** Fired by the "/" shortcut: the dashboard focuses its filter. */
+export const FOCUS_FILTER_EVENT = "hub:focus-filter";
 
 const dotClass = (s: LightState | undefined) => "dot " + (s ?? "unknown");
 const gemClass = (s: LightState | undefined) => "dot " + (s ?? "unknown");
@@ -38,13 +38,33 @@ function countItems(entries: EntryView[], statuses: Map<string, StatusEntry>): {
 }
 
 function hostOf(href: string | null): string {
-  if (!href) return "";
+  if (!href || !/^[a-z][a-z0-9+.-]*:\/\//i.test(href)) return ""; // a relative link has no host of its own
   try {
-    const u = new URL(href, window.location.origin);
-    return u.host;
+    return new URL(href).host;
   } catch {
     return "";
   }
+}
+
+/**
+ * The filter matches what a person sees: the name, the description and the host of the link (not the scheme, the
+ * path or any field name). Case does not matter; the typed text itself is kept as typed.
+ */
+export function serviceMatches(i: ItemView, filter: string): boolean {
+  const q = filter.trim().toLowerCase();
+  if (!q) return true;
+  return [i.name, i.description ?? "", hostOf(i.href)].some((f) => f.toLowerCase().includes(q));
+}
+
+/** A sub-group is shown when any service inside it (at any depth) matches. */
+export function groupHasMatch(g: GroupView, filter: string): boolean {
+  return g.entries.some((e) => (e.kind === "group" ? groupHasMatch(e, filter) : serviceMatches(e, filter)));
+}
+
+/** "down · connection refused · 12 ms · checked 2 min ago", for the tooltip, screen readers and the touch line. */
+export function statusDetail(st: StatusEntry | undefined): string | undefined {
+  if (!st) return undefined;
+  return `${st.state}${st.detail ? " · " + st.detail : ""}${st.latencyMs != null ? ` · ${st.latencyMs} ms` : ""} · checked ${ago(st.checkedAt)}`;
 }
 
 function Tile({
@@ -61,9 +81,10 @@ function Tile({
   const st = item.statusId ? statuses.get(item.statusId) : undefined;
   const action = item.action ? actions.get(item.action) : undefined;
   const lightState: LightState | undefined = item.statusId ? (st?.state ?? "unknown") : undefined;
-  const title = st
-    ? `${st.state}${st.detail ? " · " + st.detail : ""}${st.latencyMs != null ? ` · ${st.latencyMs} ms` : ""} · checked ${ago(st.checkedAt)}`
-    : undefined;
+  const title = statusDetail(st);
+  const detailId = useId();
+  // A service that is not up says why right on the tile (touch has no tooltips); the full line is read with the tile.
+  const showDetail = !!st && st.state !== "up" && st.state !== "unknown" && !!st.detail;
   const inner = (
     <>
       <Icon icon={item.icon} name={item.name} />
@@ -73,20 +94,29 @@ function Tile({
         </span>
         <span className="hs">{action ? actionHint(action) : hostOf(item.href) || item.description || ""}</span>
         <WidgetLine w={w} />
+        {showDetail && <span className={"wline st-detail " + st!.state}>{st!.detail}</span>}
       </span>
       {lightState && (
         <>
-          <span className={dotClass(lightState)} title={title} />
-          <span className="sr">{lightState}</span>
+          <span className={dotClass(lightState)} title={title} aria-hidden="true" />
+          <span className="sr" id={detailId}>
+            {title ?? lightState}
+          </span>
         </>
       )}
     </>
   );
+  const describedBy = lightState ? detailId : undefined;
   const off = (lightState === "down" ? " off" : "") + (item.widget ? " hasw" : "");
   if (item.action) {
     return (
       <li className={"item" + off}>
-        <button className="tile" data-action={item.action} onClick={() => run(item.action!)}>
+        <button
+          className="tile"
+          data-action={item.action}
+          onClick={() => run(item.action!)}
+          aria-describedby={describedBy}
+        >
           {inner}
         </button>
       </li>
@@ -96,10 +126,18 @@ function Tile({
   return (
     <li className={"item" + off}>
       {href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" title={item.description ?? undefined}>
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={item.description ?? undefined}
+          aria-describedby={describedBy}
+        >
           {inner}
         </a>
       ) : (
+        // No link: the status text is inside the tile, so a screen reader reads it with the name; the visible
+        // detail line shows on touch screens when the service is not up.
         <span className="tile">{inner}</span>
       )}
     </li>
@@ -118,22 +156,27 @@ function Group({
   statuses,
   filter,
   nested,
+  collapsed,
+  onToggle,
 }: {
   g: GroupView;
   actions: Map<string, ActionView>;
   statuses: Map<string, StatusEntry>;
   filter: string;
   nested?: boolean;
+  collapsed?: boolean;
+  onToggle?: () => void;
 }) {
-  const items = g.entries
-    .filter((e): e is ItemView => e.kind === "item")
-    .filter((i) => !filter || `${i.name} ${i.href ?? ""} ${i.description ?? ""}`.toLowerCase().includes(filter));
+  const items = g.entries.filter((e): e is ItemView => e.kind === "item").filter((i) => serviceMatches(i, filter));
   const subs = g.entries.filter((e): e is GroupView => e.kind === "group");
   const c = countItems(g.entries, statuses);
-  const visibleSubs = subs.filter((s) => !filter || JSON.stringify(s).toLowerCase().includes(filter));
+  const visibleSubs = subs.filter((s) => !filter || groupHasMatch(s, filter));
   if (filter && items.length === 0 && visibleSubs.length === 0) return null;
+  const bodyId = `grp-${g.id}`;
+  // A collapsed group stays collapsed while filtering only if nothing in it matches; a match opens it.
+  const open = !collapsed || !!filter;
   const body = (
-    <ul className="items">
+    <ul className="items" id={bodyId} hidden={!open}>
       {items.map((i) => (
         <Tile key={i.id} item={i} actions={actions} statuses={statuses} />
       ))}
@@ -147,9 +190,20 @@ function Group({
   );
   if (nested) return body;
   return (
-    <section className="panel hp grp" aria-label={g.name}>
+    <section className={"panel hp grp" + (open ? "" : " collapsed")} aria-label={g.name}>
       <header>
-        <h3>{g.name}</h3>
+        <h3>
+          {onToggle ? (
+            <button type="button" className="grp-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+              <span className="grp-chev" aria-hidden="true">
+                {open ? "▾" : "▸"}
+              </span>
+              {g.name}
+            </button>
+          ) : (
+            g.name
+          )}
+        </h3>
         {c.total > 0 && (
           <span className="count">
             {c.up}/{c.total} up
@@ -164,8 +218,7 @@ function Group({
 // ---- by machine ----
 const flatItems = (entries: EntryView[]): ItemView[] =>
   entries.flatMap((e) => (e.kind === "group" ? flatItems(e.entries) : [e]));
-const hit = (i: ItemView, filter: string) =>
-  !filter || `${i.name} ${i.href ?? ""} ${i.description ?? ""}`.toLowerCase().includes(filter);
+const hit = serviceMatches;
 const STATE_TEXT: Record<LightState, string> = {
   up: "Online",
   down: "Offline",
@@ -380,6 +433,30 @@ function Machines({
 }
 
 const VIEW_KEY = "hub-dash-view";
+const COLLAPSED_KEY = "hub-dash-collapsed";
+const DENSITY_KEY = "hub-density";
+
+function readCollapsed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export type Density = "comfortable" | "compact";
+function readDensity(): Density {
+  try {
+    return localStorage.getItem(DENSITY_KEY) === "compact" ? "compact" : "comfortable";
+  } catch {
+    return "comfortable";
+  }
+}
+/** The density is a data attribute on <html>, so any page (and the restyle) can follow it. */
+function applyDensity(d: Density) {
+  if (d === "compact") document.documentElement.dataset.density = "compact";
+  else delete document.documentElement.dataset.density;
+}
 function readView(): "machine" | "group" {
   try {
     return localStorage.getItem(VIEW_KEY) === "group" ? "group" : "machine";
@@ -402,14 +479,8 @@ function Seg({ pct }: { pct: number }) {
 }
 
 function Resources({ options }: { options: Record<string, string> }) {
-  const [w, setW] = useS<WidgetResponse | null>(null);
-  usePolling(() => {
-    api<WidgetResponse>("/api/widgets/info/resources")
-      .then(setW)
-      .catch(() =>
-        setW({ state: "error", type: "resources", data: null, error: { code: "request", message: "cannot load" } }),
-      );
-  }, 15_000);
+  // Refreshed by the dashboard's one widget tick, like the tiles.
+  const w = useWidget("/api/widgets/info/resources");
   const d = w?.data ?? {};
   const cells: { k: string; v: string; small?: string; pct?: number }[] = [];
   if (d.cpu) cells.push({ k: "CPU", v: `${d.cpu.percent}`, small: "%", pct: d.cpu.percent });
@@ -479,31 +550,84 @@ function PortfolioCard({ docsUrl, portfolioUrl }: { docsUrl: string | null; port
   );
 }
 
+/** The honest state of the live connection, in words. */
+function LiveLine({ status }: { status: StatusStream }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (status.state !== "reconnecting") return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [status.state]);
+  const wait = status.retryAt ? Math.max(0, Math.ceil((status.retryAt - now) / 1000)) : null;
+  const text =
+    status.state === "live"
+      ? "live"
+      : status.state === "connecting"
+        ? "connecting…"
+        : status.state === "signed-out"
+          ? "signed out: live updates stopped"
+          : wait
+            ? `reconnecting in ${wait} s · showing the last known state`
+            : "reconnecting…";
+  return (
+    <span className={"live-state " + status.state} role="status">
+      {text}
+    </span>
+  );
+}
+
+/** Every service the filter can find, flat (for the "nothing matches" check in both views). */
+function anyMatch(view: DashboardView, filter: string): boolean {
+  return !filter.trim() || view.groups.some((g) => groupHasMatch(g, filter));
+}
+
 export function Dashboard({
   view,
-  statuses,
-  live,
-  refresh,
+  status,
   gotoConfig,
 }: {
   view: DashboardView;
-  statuses: Map<string, StatusEntry>;
-  live: boolean;
-  refresh: () => void;
+  status: StatusStream;
   gotoConfig: () => void;
 }) {
+  const statuses = status.map;
   const run = useRunAction();
   const [filter, setFilter] = useState("");
   const [pick, setPick] = useState<"machine" | "group">(readView);
+  const [collapsed, setCollapsed] = useState<string[]>(readCollapsed);
+  const [density, setDensity] = useState<Density>(readDensity);
+  const filterRef = useRef<HTMLInputElement>(null);
+  useWidgetTick();
+  useEffect(() => applyDensity(density), [density]);
+  useEffect(() => {
+    const h = () => filterRef.current?.focus();
+    window.addEventListener(FOCUS_FILTER_EVENT, h);
+    return () => window.removeEventListener(FOCUS_FILTER_EVENT, h);
+  }, []);
   const machines = view.machines ?? [];
   const mode = machines.length > 0 ? pick : "group";
-  const choose = (v: "machine" | "group") => {
-    setPick(v);
+  const remember = (key: string, v: string) => {
     try {
-      localStorage.setItem(VIEW_KEY, v);
+      localStorage.setItem(key, v);
     } catch {
       /* private mode */
     }
+  };
+  const choose = (v: "machine" | "group") => {
+    setPick(v);
+    remember(VIEW_KEY, v);
+  };
+  const toggleGroup = useCallback((id: string) => {
+    setCollapsed((c) => {
+      const next = c.includes(id) ? c.filter((x) => x !== id) : [...c, id];
+      remember(COLLAPSED_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+  const flipDensity = () => {
+    const next: Density = density === "compact" ? "comfortable" : "compact";
+    setDensity(next);
+    remember(DENSITY_KEY, next);
   };
   const actions = useMemo(() => new Map(view.actions.map((a) => [a.id, a])), [view.actions]);
   const totals = countItems(
@@ -513,6 +637,8 @@ export function Dashboard({
   const searchOpts = view.widgets.find((w) => w.type === "search")?.options;
   const resources = view.widgets.find((w) => w.type === "resources");
   const c = view.config;
+  const q = filter.trim();
+  const nothing = q !== "" && !anyMatch(view, q);
 
   function webSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -549,12 +675,9 @@ export function Dashboard({
         )}
       </div>
       <p className="sub">
-        {" "}
-        <span title={live ? "Updates arrive live" : "Live updates are reconnecting"}>
-          {live ? "live" : "reconnecting…"}
-        </span>
+        <LiveLine status={status} />
         {" · "}
-        <button className="linkbtn" onClick={refresh}>
+        <button className="linkbtn" onClick={status.refresh} aria-keyshortcuts="R">
           Recheck now
         </button>
       </p>
@@ -597,11 +720,19 @@ export function Dashboard({
       <div className="dash-bar">
         <form className="search-row" onSubmit={webSearch} role="search">
           <input
+            ref={filterRef}
             type="search"
             value={filter}
-            onChange={(e) => setFilter(e.target.value.toLowerCase())}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && filter) {
+                e.preventDefault();
+                setFilter("");
+              }
+            }}
             placeholder={searchOpts ? "Filter services, or press Enter to search the web" : "Filter services"}
             aria-label="Filter services"
+            aria-keyshortcuts="/"
           />
         </form>
         {machines.length > 0 && (
@@ -614,19 +745,39 @@ export function Dashboard({
             </button>
           </div>
         )}
+        <div className="viewsw" role="group" aria-label="Density">
+          <button type="button" aria-pressed={density === "compact"} onClick={flipDensity}>
+            Compact
+          </button>
+        </div>
       </div>
-      {mode === "machine" ? (
-        <Machines
-          machines={machines}
-          groups={view.groups}
-          actions={actions}
-          statuses={statuses}
-          filter={filter.trim()}
-        />
+      {nothing ? (
+        <div className="none empty-state" role="status">
+          No services match “{q}”.{" "}
+          <button
+            className="btn sm"
+            onClick={() => {
+              setFilter("");
+              filterRef.current?.focus();
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      ) : mode === "machine" ? (
+        <Machines machines={machines} groups={view.groups} actions={actions} statuses={statuses} filter={q} />
       ) : (
         <div className="groups">
           {view.groups.map((g) => (
-            <Group key={g.id} g={g} actions={actions} statuses={statuses} filter={filter.trim()} />
+            <Group
+              key={g.id}
+              g={g}
+              actions={actions}
+              statuses={statuses}
+              filter={q}
+              collapsed={collapsed.includes(g.id)}
+              onToggle={() => toggleGroup(g.id)}
+            />
           ))}
         </div>
       )}

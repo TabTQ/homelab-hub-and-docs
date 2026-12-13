@@ -1,6 +1,9 @@
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../shared/api";
-import { usePolling } from "../hooks";
+import { useToast } from "../../shared/components/Toast";
+import { qk } from "../../shared/query";
+import { Modal } from "../components/Modal";
 import { useDockerAction } from "../docker/ActionDialog";
 import { CleanupDialog } from "../docker/CleanupDialog";
 import {
@@ -49,14 +52,23 @@ function save(key: string, v: string) {
   }
 }
 
+const EMPTY_HOSTS: DockerHost[] = [];
+
+/** One query's state as the page's per-host result. */
+function hostResult<T>(q: { data?: T; error: unknown; isPending: boolean } | undefined): HostResult<T> | undefined {
+  if (!q) return undefined;
+  if (q.data !== undefined) return { status: "ok", data: q.data };
+  if (q.error) {
+    const e = q.error as ApiError;
+    return { status: "error", message: e.message, code: e.body?.error };
+  }
+  return { status: "loading" };
+}
+
 export default function DockerPage({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const [config, setConfig] = useState<DockerConfig | null>(null);
-  const [configError, setConfigError] = useState<string | null>(null);
+  const qc = useQueryClient();
   const [selected, setSelected] = useState<string>(() => loadSaved("hub.docker.host", "all"));
   const [tab, setTab] = useState<Tab>(() => loadSaved<Tab>("hub.docker.tab", "containers"));
-  const [containers, setContainers] = useState<Record<string, HostResult<Container[]>>>({});
-  const [stacks, setStacks] = useState<Record<string, HostResult<StackRow[]>>>({});
-  const [stats, setStats] = useState<Record<string, Record<string, Stats>>>({});
   const [live, setLive] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StateFilter>("all");
@@ -65,81 +77,72 @@ export default function DockerPage({ onUnauthorized }: { onUnauthorized: () => v
   const [editing, setEditing] = useState<Editing | null>(null);
   const [cleaning, setCleaning] = useState<DockerHost | null>(null);
 
-  useEffect(() => {
-    api<DockerConfig>(`${DOCKER}/config`)
-      .then(setConfig)
-      .catch((e: ApiError) => {
-        if (e.status === 401) onUnauthorized();
-        setConfigError(e.message);
-      });
-  }, [onUnauthorized]);
+  const configQ = useQuery({
+    queryKey: qk.dockerConfig,
+    queryFn: ({ signal }) => api<DockerConfig>(`${DOCKER}/config`, { signal }),
+    staleTime: 60_000,
+  });
+  const config = configQ.data ?? null;
+  const configError = configQ.error ? (configQ.error as Error).message : null;
   useEffect(() => save("hub.docker.host", selected), [selected]);
   useEffect(() => save("hub.docker.tab", tab), [tab]);
 
-  const hosts = config?.hosts ?? [];
+  const hosts = config?.hosts ?? EMPTY_HOSTS;
   const shown = useMemo(() => (selected === "all" ? hosts : hosts.filter((h) => h.id === selected)), [hosts, selected]);
   useEffect(() => {
     if (config && selected !== "all" && !hosts.some((h) => h.id === selected)) setSelected("all");
   }, [config, hosts, selected]);
 
-  const loadContainers = useCallback(() => {
-    for (const h of hosts) {
-      api<{ containers: Container[] }>(`${DOCKER}/${hostPath(h)}/containers`)
-        .then((r) => setContainers((m) => ({ ...m, [h.id]: { status: "ok", data: r.containers } })))
-        .catch((e: ApiError) => {
-          if (e.status === 401) onUnauthorized();
-          setContainers((m) => ({ ...m, [h.id]: { status: "error", message: e.message, code: e.body?.error } }));
-        });
-    }
-  }, [hosts, onUnauthorized]);
-
-  const loadStacks = useCallback(() => {
-    for (const h of shown) {
-      api<{ stacks: StackRow[] }>(`${DOCKER}/${hostPath(h)}/stacks`)
-        .then((r) => setStacks((m) => ({ ...m, [h.id]: { status: "ok", data: r.stacks } })))
-        .catch((e: ApiError) => setStacks((m) => ({ ...m, [h.id]: { status: "error", message: e.message } })));
-    }
-  }, [shown]);
-
-  // All hosts are listed (for the counts on the host chips); only while this page is open and the tab visible.
-  usePolling(
-    () => {
-      if (config) loadContainers();
-    },
-    15_000,
-    [config, loadContainers],
-  );
-  usePolling(
-    () => {
-      if (config && tab === "stacks") loadStacks();
-    },
-    30_000,
-    [config, tab, loadStacks],
-  );
-  usePolling(
-    () => {
-      if (!live || !config) return;
-      for (const h of shown) {
-        api<{ stats: Stats[] }>(`${DOCKER}/${hostPath(h)}/stats`)
-          .then((r) => {
-            const byId: Record<string, Stats> = {};
-            r.stats.forEach((s) => {
-              byId[s.id] = s;
-              byId[s.name] = s;
-            });
-            setStats((m) => ({ ...m, [h.id]: byId }));
-          })
-          .catch(() => {});
-      }
-    },
-    10_000,
-    [live, config, shown],
-  );
+  // All hosts are listed (for the counts on the host chips); every 15 s while this page is open and the tab visible.
+  const containerQs = useQueries({
+    queries: hosts.map((h) => ({
+      queryKey: qk.dockerContainers(h.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api<{ containers: Container[] }>(`${DOCKER}/${hostPath(h)}/containers`, { signal }).then((r) => r.containers),
+      refetchInterval: 15_000,
+      retry: false,
+    })),
+  });
+  const stackQs = useQueries({
+    queries: shown.map((h) => ({
+      queryKey: qk.dockerStacks(h.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api<{ stacks: StackRow[] }>(`${DOCKER}/${hostPath(h)}/stacks`, { signal }).then((r) => r.stacks),
+      enabled: tab === "stacks",
+      refetchInterval: 30_000,
+      retry: false,
+    })),
+  });
+  const statsQs = useQueries({
+    queries: shown.map((h) => ({
+      queryKey: qk.dockerStats(h.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api<{ stats: Stats[] }>(`${DOCKER}/${hostPath(h)}/stats`, { signal }).then((r) => {
+          const byId: Record<string, Stats> = {};
+          r.stats.forEach((st) => {
+            byId[st.id] = st;
+            byId[st.name] = st;
+          });
+          return byId;
+        }),
+      enabled: live,
+      refetchInterval: 10_000,
+      retry: false,
+    })),
+  });
+  const containers: Record<string, HostResult<Container[]> | undefined> = {};
+  hosts.forEach((h, i) => (containers[h.id] = hostResult(containerQs[i])));
+  const stacks: Record<string, HostResult<StackRow[]> | undefined> = {};
+  shown.forEach((h, i) => (stacks[h.id] = hostResult(stackQs[i])));
+  const stats: Record<string, Record<string, Stats> | undefined> = {};
+  shown.forEach((h, i) => (stats[h.id] = statsQs[i]?.data));
 
   const refresh = useCallback(() => {
-    loadContainers();
-    if (tab === "stacks") loadStacks();
-  }, [loadContainers, loadStacks, tab]);
+    void qc.invalidateQueries({ queryKey: ["docker", "containers"] });
+    void qc.invalidateQueries({ queryKey: ["docker", "stacks"] });
+    void qc.invalidateQueries({ queryKey: ["docker", "jobs"] });
+    void qc.invalidateQueries({ queryKey: ["docker", "audit"] });
+  }, [qc]);
   const action = useDockerAction(refresh, onUnauthorized);
 
   const openStack = (host: DockerHost, name: string) => setEditing({ host, name, compose: "", env: "", isNew: false });
@@ -178,7 +181,7 @@ export default function DockerPage({ onUnauthorized }: { onUnauthorized: () => v
         <span className="grow" />
         <div className="pillseg" role="tablist" aria-label="View">
           {(["containers", "stacks", "activity"] as Tab[]).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
               {t[0].toUpperCase() + t.slice(1)}
             </button>
           ))}
@@ -317,7 +320,6 @@ export default function DockerPage({ onUnauthorized }: { onUnauthorized: () => v
               const h = editing.host;
               setEditing(null);
               refresh();
-              if (tab === "stacks") loadStacks();
               if (deployNow) action.start({ path: `${hostPath(h)}/stacks/${encodeURIComponent(name)}/deploy/prepare` });
             }}
           />
@@ -674,20 +676,29 @@ function StacksSection({
 }
 
 function Activity({ hosts }: { hosts: DockerHost[] }) {
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [audit, setAudit] = useState<AuditRow[]>([]);
+  const toast = useToast();
   const [open, setOpen] = useState<Job | null>(null);
-  usePolling(() => {
-    api<Job[]>(`${DOCKER}/jobs`)
-      .then(setJobs)
-      .catch(() => {});
-    api<AuditRow[]>(`${DOCKER}/audit?limit=50`)
-      .then(setAudit)
-      .catch(() => {});
-  }, 10_000);
+  const jobsQ = useQuery({
+    queryKey: qk.dockerJobs,
+    queryFn: ({ signal }) => api<Job[]>(`${DOCKER}/jobs`, { signal }),
+    refetchInterval: 10_000,
+  });
+  const auditQ = useQuery({
+    queryKey: qk.dockerAudit,
+    queryFn: ({ signal }) => api<AuditRow[]>(`${DOCKER}/audit?limit=50`, { signal }),
+    refetchInterval: 10_000,
+  });
+  const jobs = jobsQ.data ?? [];
+  const audit = auditQ.data ?? [];
+  const loadError = (jobsQ.error ?? auditQ.error) as Error | null;
   const label = (id: string) => hosts.find((h) => h.id === id)?.label ?? id;
   return (
     <>
+      {loadError && (
+        <div className="banner bad" role="alert">
+          {loadError.message}
+        </div>
+      )}
       <section className="panel hp dk-section">
         <header className="dk-section-head">
           <h3>Recent jobs</h3>
@@ -717,7 +728,7 @@ function Activity({ hosts }: { hosts: DockerHost[] }) {
                     onClick={() =>
                       api<Job>(`${DOCKER}/jobs/${j.id}`)
                         .then(setOpen)
-                        .catch(() => {})
+                        .catch((e: ApiError) => toast.error(`Cannot load the output: ${e.message}`))
                     }
                   >
                     Output
@@ -775,31 +786,19 @@ function Activity({ hosts }: { hosts: DockerHost[] }) {
         )}
       </section>
       {open && (
-        <div
-          className="overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setOpen(null);
-          }}
+        <Modal
+          title={open.title}
+          wide
+          onClose={() => setOpen(null)}
+          actions={
+            <button className="btn pri" onClick={() => setOpen(null)}>
+              Close
+            </button>
+          }
         >
-          <div
-            className="dialog"
-            style={{ width: "min(900px, 100%)" }}
-            role="dialog"
-            aria-modal="true"
-            aria-label={open.title}
-          >
-            <div className="modal">
-              <h2>{open.title}</h2>
-              <p className={"result " + (open.state === "ok" ? "ok" : "bad")}>{open.message}</p>
-              <pre className="dk-out">{open.output}</pre>
-              <div className="mrow">
-                <button className="btn pri" onClick={() => setOpen(null)}>
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+          <p className={"result " + (open.state === "ok" ? "ok" : "bad")}>{open.message}</p>
+          <pre className="dk-out">{open.output}</pre>
+        </Modal>
       )}
     </>
   );

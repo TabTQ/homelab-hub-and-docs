@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
-import { api, ApiError } from "../../shared/api";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { api } from "../../shared/api";
+import { qk } from "../../shared/query";
 import type { DashboardView, StatusEntry } from "../../shared/types";
-import { usePolling } from "../hooks";
 import { byWorst, duration, lights, percent, type HistoryResponse, type Summary } from "../uptime";
 
 const WINDOWS = [
@@ -34,27 +35,22 @@ function Timeline({ s, from, to }: { s: Summary; from: number; to: number }) {
 export default function UptimePage({
   view,
   statuses,
-  onUnauthorized,
 }: {
   view: DashboardView;
   statuses: Map<string, StatusEntry>;
-  onUnauthorized: () => void;
+  /** Not used any more: a 401 is handled by the shell through the request core's event. */
+  onUnauthorized?: () => void;
 }) {
   const [hours, setHours] = useState<number>(24);
-  const [data, setData] = useState<HistoryResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => {
-    api<HistoryResponse>(`/api/status/history?hours=${hours}`)
-      .then((d) => {
-        setData(d);
-        setError(null);
-      })
-      .catch((e: ApiError) => {
-        if (e.status === 401) onUnauthorized();
-        else setError(e.message);
-      });
-  }, [hours, onUnauthorized]);
-  usePolling(load, 60_000, [hours]);
+  // Read every minute while the page is open and the tab visible; switching windows keeps the old bars until the new arrive.
+  const q = useQuery({
+    queryKey: qk.uptime(String(hours)),
+    queryFn: ({ signal }) => api<HistoryResponse>(`/api/status/history?hours=${hours}`, { signal }),
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const data = q.data ?? null;
+  const error = q.error ? (q.error as Error).message : null;
 
   const rows = useMemo(
     () =>
@@ -114,7 +110,8 @@ export default function UptimePage({
           const now = statuses.get(r.id)?.state ?? "unknown";
           return (
             <div key={r.id} className="up-row" data-testid="uptime-row">
-              <span className={`dot ${now}`} title={`Now: ${now}`} />
+              <span className={`dot ${now}`} title={`Now: ${now}`} aria-hidden="true" />
+              <span className="sr">Now: {now}.</span>
               <div className="up-name">
                 <b>{r.name}</b>
                 <span className="muted">{r.group}</span>
