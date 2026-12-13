@@ -1,6 +1,6 @@
 import { fmtBytes } from "../util";
 import { createElement, Fragment, useEffect, useState, type ReactNode } from "react";
-import { safeHref, slugger, textOf } from "./safe";
+import { diagramAlt, safeHref, slugger, textOf } from "./safe";
 import type { PMMark, PMNode } from "./types";
 
 /**
@@ -203,7 +203,7 @@ function renderNode(n: PMNode, ctx: RenderContext, key: string, slug: (t: string
         // SVG through <img> only: scripts in an SVG never run there (D13).
         return (
           <figure key={key} className="dx-figure dx-mermaid">
-            <img src={ctx.assetUrl(sha)} alt="Diagram" loading="lazy" />
+            <img src={ctx.assetUrl(sha)} alt={diagramAlt(a.source)} loading="lazy" />
           </figure>
         );
       }
@@ -257,7 +257,7 @@ function hastToReact(nodes: Hast[], key: string): ReactNode[] {
 /** Code with a language label and a copy button. Highlighting is a lazy chunk, so the first paint never waits for it. */
 export function CodeBlock({ code, language }: { code: string; language: string }) {
   const [hl, setHl] = useState<ReactNode[] | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"copied" | "blocked" | null>(null);
   useEffect(() => {
     let live = true;
     if (!language || language === "plain" || language === "text" || code.length > 100_000) return;
@@ -274,20 +274,22 @@ export function CodeBlock({ code, language }: { code: string; language: string }
     };
   }, [code, language]);
   const copy = () => {
-    navigator.clipboard
-      ?.writeText(code)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {});
+    const done = (state: "copied" | "blocked") => {
+      setCopied(state);
+      setTimeout(() => setCopied(null), 2000);
+    };
+    if (!navigator.clipboard) return done("blocked");
+    navigator.clipboard.writeText(code).then(
+      () => done("copied"),
+      () => done("blocked"),
+    );
   };
   return (
     <div className="dx-code">
       <div className="ch">
         <span>{language || "code"}</span>
         <button type="button" onClick={copy}>
-          {copied ? "Copied" : "Copy"}
+          {copied === "copied" ? "Copied" : copied === "blocked" ? "Copy blocked: select the text" : "Copy"}
         </button>
       </div>
       <pre>

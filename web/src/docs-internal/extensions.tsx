@@ -6,6 +6,7 @@ import { assetUrl } from "./docsApi";
 import { EmbedPreview } from "./internalRender";
 import { mermaidError, renderMermaid } from "./mermaidRender";
 import type { TreeItem } from "./treeModel";
+import { diagramAlt } from "../shared/docs/safe";
 
 /** What the node views need from the editor page: the tree (titles of linked pages) and the current theme. */
 export const EditorEnv = createContext<{ items: TreeItem[]; theme: "light" | "dark" }>({ items: [], theme: "light" });
@@ -194,7 +195,7 @@ function MermaidView({ node, updateAttributes, selected }: NodeViewProps) {
           {err ? (
             <pre className="dx-err">{err}</pre>
           ) : url ? (
-            <img src={url} alt="Diagram preview" />
+            <img src={url} alt={`Preview of the ${diagramAlt(source).replace(/^Diagram/, "diagram")}`} />
           ) : (
             <span className="hint">Rendering…</span>
           )}

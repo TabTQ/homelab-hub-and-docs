@@ -199,3 +199,14 @@ describe("links and frames", () => {
     for (const f of files) expect(readFileSync(f, "utf8"), f).not.toMatch(/dangerouslySetInnerHTML|innerHTML\s*=/);
   });
 });
+
+describe("diagram alt text", () => {
+  it("uses the diagram's title, else its first line", async () => {
+    const { diagramAlt } = await import("./safe");
+    expect(diagramAlt("---\ntitle: Request flow\n---\nflowchart TD\n  A-->B")).toBe("Diagram: Request flow");
+    expect(diagramAlt('pie title Pets adopted\n  "Dogs" : 386')).toBe("Diagram: Pets adopted");
+    expect(diagramAlt("flowchart LR\n  accTitle: Login steps\n  A-->B")).toBe("Diagram: Login steps");
+    expect(diagramAlt("%% comment\nsequenceDiagram\n  A->>B: hi")).toBe("Diagram: sequenceDiagram");
+    expect(diagramAlt("")).toBe("Diagram");
+  });
+});

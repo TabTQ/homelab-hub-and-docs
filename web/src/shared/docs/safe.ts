@@ -36,3 +36,25 @@ export function textOf(node: { text?: string; content?: any[] } | undefined): st
   if (typeof node.text === "string") return node.text;
   return (node.content ?? []).map((c) => textOf(c)).join("");
 }
+
+/**
+ * Alt text for a rendered Mermaid diagram: its title (front matter `title:`, `accTitle:` or a `title` line), otherwise
+ * its first line ("flowchart TD"), so a screen reader hears more than "Diagram".
+ */
+export function diagramAlt(source: unknown): string {
+  const text = typeof source === "string" ? source : "";
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("%%"));
+  const front = /^---$/.test(lines[0] ?? "") ? lines.slice(1, lines.indexOf("---", 1)) : [];
+  const fm = front.map((l) => /^title:\s*(.+)$/.exec(l)?.[1]).find(Boolean);
+  const acc = lines.map((l) => /^accTitle:\s*(.+)$/.exec(l)?.[1]).find(Boolean);
+  const titled = lines.map((l) => /^(?:\w+\s+)?title\s+(.+)$/.exec(l)?.[1]).find(Boolean);
+  const title = (fm ?? acc ?? titled)?.replace(/^["']|["']$/g, "");
+  const body = front.length ? lines.slice(front.length + 2) : lines;
+  const label = title ?? body[0];
+  if (!label) return "Diagram";
+  const short = label.length > 120 ? label.slice(0, 117) + "…" : label;
+  return `Diagram: ${short}`;
+}
