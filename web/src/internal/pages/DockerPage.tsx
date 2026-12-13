@@ -1,4 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Icon as Glyph } from "../../shared/app/icons";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../shared/api";
 import { useToast } from "../../shared/components/Toast";
@@ -530,6 +531,7 @@ function Row({
       )}
       <div className="dk-actions">
         <button className="btn sm" onClick={onLogs}>
+          <Glyph name="logs" size={15} />
           Logs
         </button>
         {running ? (
@@ -540,6 +542,7 @@ function Row({
               onClick={() => onAction("restart")}
               title={c.protectedReason ?? "Restart"}
             >
+              <Glyph name="restart" size={15} />
               Restart
             </button>
             <button
@@ -548,11 +551,13 @@ function Row({
               onClick={() => onAction("stop")}
               title={c.protectedReason ?? "Stop"}
             >
+              <Glyph name="power" size={15} />
               Stop
             </button>
           </>
         ) : (
           <button className="btn sm" onClick={() => onAction("start")}>
+            <Glyph name="play" size={15} />
             Start
           </button>
         )}

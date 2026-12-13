@@ -2681,21 +2681,32 @@ td.after.accent {
 .dk-head h1 {
   margin: 2px 0 0;
 }
+/* Host picker: pills with a dot and a count; the chosen one is accent. */
 .dk-hosts {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
 }
 .dk-host {
   cursor: pointer;
-  padding: 5px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 13px var(--f-body);
 }
 .dk-host:hover {
   border-color: var(--accent);
 }
-.dk-host[aria-pressed="true"] {
-  border-color: var(--accent);
+.dk-host[aria-pressed="true"],
+.dk-host[aria-selected="true"] {
+  border-color: transparent;
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -2706,14 +2717,13 @@ td.after.accent {
 .dk-dot {
   width: 9px;
   height: 9px;
-  transform: rotate(45deg);
+  border-radius: 999px;
   flex: none;
   background: var(--off);
   display: inline-block;
 }
 .dk-dot.ok {
   background: var(--ok);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 70%, transparent);
 }
 .dk-dot.warn {
   background: var(--warn);
@@ -2729,12 +2739,13 @@ td.after.accent {
   margin: 0 0 14px;
 }
 .dk-search {
-  flex: 1 1 220px;
+  flex: 0 1 320px;
   min-width: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--bg);
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-btn);
+  background: var(--panel);
   color: var(--ink);
 }
 .dk-check {
@@ -2760,7 +2771,7 @@ td.after.accent {
   margin: 0 0 10px;
 }
 .dk-section-head h3 {
-  font: 600 1.15rem var(--f-display);
+  font: 600 16px var(--f-display);
 }
 .dk-group {
   margin: 6px 0 12px;
@@ -2781,7 +2792,7 @@ td.after.accent {
   display: flex;
   align-items: center;
   gap: 10px 14px;
-  padding: 9px 4px;
+  padding: 12px 4px;
   border-bottom: 1px solid var(--line);
 }
 .dk-row-c:last-child {
@@ -2799,7 +2810,7 @@ td.after.accent {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  font-weight: 600;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .dk-name .mono {
@@ -2819,7 +2830,7 @@ td.after.accent {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .dk-meta .chip.tag {
   cursor: default;
@@ -2829,7 +2840,7 @@ td.after.accent {
   border-color: var(--bad) !important;
 }
 .dk-section {
-  --dk-act-w: 19rem;
+  --dk-act-w: 22rem;
 }
 /* CPU / Mem: fixed cells, and a fixed-width actions column after them, so the numbers line up under their header on every row. */
 .dk-stats,
@@ -2837,7 +2848,7 @@ td.after.accent {
   display: grid;
   grid-template-columns: 54px 78px;
   gap: 8px;
-  font: 600 1.05rem var(--f-display);
+  font: 500 13px var(--f-mono);
   font-variant-numeric: lining-nums tabular-nums;
   text-align: right;
   flex: none;
@@ -2862,13 +2873,10 @@ td.after.accent {
   justify-content: flex-end;
   flex: 0 0 var(--dk-act-w);
 }
-.dk-group-head .btn.sm {
-  padding-top: 2px;
-  padding-bottom: 2px;
-}
+
 .dk-clean-group {
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-tile);
   padding: 8px 10px;
   margin: 0 0 12px;
   min-width: 0;
@@ -2933,10 +2941,10 @@ td.after.accent {
 .dk-out {
   margin: 8px 0 0;
   padding: 12px 14px;
-  background: #020607;
-  color: #cfe0dc;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--code-line);
+  border-radius: var(--r-tile);
   font: 12px/1.45 var(--f-mono);
   max-height: 50vh;
   overflow: auto;
@@ -2951,15 +2959,16 @@ td.after.accent {
 .dk-form select,
 .dk-rows input[type="text"] {
   width: 100%;
-  padding: 7px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-sm);
+  background: var(--panel);
   color: var(--ink);
 }
 .dk-rows {
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-tile);
   padding: 8px 10px 10px;
   margin: 0 0 14px;
   min-width: 0;
@@ -3029,7 +3038,7 @@ td.after.accent {
   vertical-align: top;
 }
 .dk-table th {
-  font: 500 11px var(--f-mono);
+  font: 500 12px var(--f-body);
   color: var(--muted);
 }
 .dk-table td:last-child {
@@ -3044,10 +3053,12 @@ td.after.accent {
   width: min(980px, 100vw);
   height: 100dvh;
   background: var(--panel);
-  border-left: 1px solid var(--accent);
+  border-left: 1px solid var(--line);
+  border-radius: 20px 0 0 20px;
+  box-shadow: var(--shadow-pop);
   display: flex;
   flex-direction: column;
-  padding: 12px 16px;
+  padding: 16px 20px;
 }
 .dk-drawer-head {
   display: flex;
@@ -3056,7 +3067,7 @@ td.after.accent {
 }
 .dk-drawer-head h2 {
   margin: 2px 0 0;
-  font-size: 1.15rem;
+  font: 600 17px var(--f-display);
   overflow-wrap: anywhere;
 }
 .dk-logbar {
@@ -3070,11 +3081,11 @@ td.after.accent {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: #020607;
-  color: #cfe0dc;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 6px 8px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--code-line);
+  border-radius: var(--r-tile);
+  padding: 10px 12px;
   font: 12px/1.45 var(--f-mono);
 }
 .dk-line {
@@ -3087,16 +3098,16 @@ td.after.accent {
   overflow-wrap: anywhere;
 }
 .dk-ts {
-  color: #6f8380;
+  color: var(--code-muted);
   flex: none;
   user-select: none;
 }
 .dk-log .dk-muted {
-  color: #6f8380;
+  color: var(--code-muted);
 }
 .dk-line mark {
   background: rgba(79, 209, 184, 0.3);
-  color: #fff;
+  color: var(--code-ink);
 }
 .dk-logfoot {
   display: flex;
