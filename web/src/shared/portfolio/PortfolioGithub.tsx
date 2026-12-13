@@ -39,7 +39,7 @@ export function PortfolioGithubPanel({ onUnauthorized }: { onUnauthorized: () =>
     api<PortfolioGithub>(`${P}/github/${what}`, { method: "POST" })
       .then((r) => {
         setSt(r);
-        toast(
+        toast.success(
           what === "deploy"
             ? "Sent to GitHub Pages. It goes live in about a minute."
             : "Removed from GitHub Pages. It goes offline in about a minute.",
@@ -47,7 +47,7 @@ export function PortfolioGithubPanel({ onUnauthorized }: { onUnauthorized: () =>
       })
       .catch((e: ApiError) => {
         if (e.status === 401) onUnauthorized();
-        else toast(e.message);
+        else toast.error(e.message);
       })
       .finally(() => {
         setBusy(false);

@@ -391,7 +391,7 @@ export function SkillsScreen() {
       drag.current.moved = false;
     }
   };
-  const onSkyKey = (e: ReactKeyboardEvent<SVGSVGElement>) => {
+  const onSkyKey = (e: ReactKeyboardEvent<Element>) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const v = targetRef.current;
     const step = v.w * 0.12;
@@ -428,6 +428,8 @@ export function SkillsScreen() {
       fn();
     }
   };
+
+  const inSky = (e: { target: EventTarget }) => !!svgRef.current?.contains(e.target as Node);
 
   return (
     <div className={"skills" + (listMode ? " list" : "")}>
@@ -480,13 +482,27 @@ export function SkillsScreen() {
         )}
         {edit && listMode && <AddBtn label="group" resource="skill-groups" />}
       </div>
-      <div className="sky-wrap">
+      {/* The sky is one keyboard stop (role application: arrows pan, plus and minus zoom). Its click and key handlers sit
+          on this wrapper, which relays only the events of the sky and its stars (not those of the detail panel). */}
+      <div
+        className="sky-wrap"
+        role="presentation"
+        onClickCapture={(e) => {
+          if (inSky(e)) onClickCapture(e);
+        }}
+        onKeyDown={(e) => {
+          if (inSky(e)) onSkyKey(e);
+        }}
+        onClick={(e) => {
+          if (inSky(e) && !(e.target as Element).closest(".star, .node")) setSel(null);
+        }}
+      >
         <svg
           ref={svgRef}
           className="sky"
           viewBox={`${fmt(view.x)} ${fmt(view.y)} ${fmt(view.w)} ${fmt(view.h)}`}
           preserveAspectRatio="xMidYMid meet"
-          role="group"
+          role="application"
           aria-label="Skill constellations. Scroll or pinch to zoom, drag to pan, plus and minus to zoom, arrow keys to pan, zero to reset."
           tabIndex={0}
           data-zoom={fmt(zoom)}
@@ -494,11 +510,6 @@ export function SkillsScreen() {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
           onPointerCancel={onPointerEnd}
-          onClickCapture={onClickCapture}
-          onKeyDown={onSkyKey}
-          onClick={(e) => {
-            if (!(e.target as Element).closest(".star, .node")) setSel(null);
-          }}
         >
           {BG.map((b, i) => (
             <circle key={i} className="bg-star" cx={b.x} cy={b.y} r={b.r * Math.max(0.5, k)} opacity={b.o} />

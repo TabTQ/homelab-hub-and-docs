@@ -294,17 +294,15 @@ describe("docs: webapp pages", () => {
     const created = await apiIn(page, "POST", "/pages", { title: "Request flow", kind: "webapp" });
     ids.Flow = created.body.id;
     await page.goto(`${DOCS}/#/p/${ids.Flow}`);
-    await page
-      .locator("input[type=file][accept='.html,.htm,.zip']")
-      .setInputFiles({
-        name: "app.zip",
-        mimeType: "application/zip",
-        buffer: zip({
-          "flow/index.html": APP_HTML,
-          "flow/app.js": APP_JS,
-          "flow/data/steps.json": JSON.stringify({ steps: 4 }),
-        }),
-      });
+    await page.locator("input[type=file][accept='.html,.htm,.zip']").setInputFiles({
+      name: "app.zip",
+      mimeType: "application/zip",
+      buffer: zip({
+        "flow/index.html": APP_HTML,
+        "flow/app.js": APP_JS,
+        "flow/data/steps.json": JSON.stringify({ steps: 4 }),
+      }),
+    });
     await page.locator(".dx-bundles td", { hasText: "b1" }).waitFor();
     const frame = page.frameLocator(".dx-previewbox iframe");
     await frame.locator("#api").filter({ hasText: /api:/ }).waitFor();

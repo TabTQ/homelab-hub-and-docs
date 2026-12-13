@@ -511,13 +511,6 @@ describe("removing from the config, dialogs on short screens, slugs, tile sizes"
         const wrapped = [...document.querySelectorAll(".item .nm")]
           .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.getBoundingClientRect().height > 22)
           .map((e) => e.textContent);
-        const widths = [
-          ...new Set(
-            [...document.querySelectorAll(".items > .item")].map((e) =>
-              Math.round(e.getBoundingClientRect().width / 4),
-            ),
-          ),
-        ];
         return {
           plain: heights(".item:not(.hasw)"),
           widget: heights(".item.hasw"),

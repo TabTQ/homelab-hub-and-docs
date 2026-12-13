@@ -4,8 +4,8 @@
 export function safeHref(href: unknown): string | null {
   if (typeof href !== "string" || href.length > 2000) return null;
   const h = href.trim();
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f]/.test(h)) return null;
+  for (let i = 0; i < h.length; i++) if (h.charCodeAt(i) < 0x20) return null; // control characters
+
   const lower = h.toLowerCase();
   return lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("mailto:") ? h : null;
 }

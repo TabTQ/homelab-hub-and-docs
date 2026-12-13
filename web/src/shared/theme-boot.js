@@ -6,7 +6,7 @@
   try {
     var v = localStorage.getItem("hub-theme");
     if (v === "light" || v === "dark" || v === "system") t = v;
-  } catch (e) {
+  } catch {
     /* private window */
   }
   var light =

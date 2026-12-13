@@ -1,9 +1,18 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "jsx-a11y", "oxc", "unicorn"],
-  "categories": { "correctness": "error" },
-  "env": { "browser": true, "es2022": true },
-  "settings": { "react": { "version": "19.3" } },
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2022": true
+  },
+  "settings": {
+    "react": {
+      "version": "19.3"
+    }
+  },
   "rules": {
     "react-hooks/rules-of-hooks": "error",
     "react-hooks/exhaustive-deps": "error",
@@ -15,12 +24,21 @@
     "react/immutability": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
     "jsx-a11y/no-autofocus": "off",
-    "unicorn/no-thenable": "off"
+    "unicorn/no-thenable": "off",
+    "jsx-a11y/no-noninteractive-tabindex": [
+      "error",
+      {
+        "roles": ["application"],
+        "tags": []
+      }
+    ]
   },
   "overrides": [
     {
       "files": ["**/*.test.ts", "**/*.test.tsx", "src/test-setup.ts"],
-      "rules": { "unicorn/consistent-function-scoping": "off" }
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
+      }
     }
   ],
   "ignorePatterns": ["dist/**", "node_modules/**"]

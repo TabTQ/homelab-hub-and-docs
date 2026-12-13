@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useUnsavedGuard } from "../app/unsaved";
+import { useLatest } from "../app/useLatest";
+import { Dialog } from "../components/Dialog";
 import { ApiError, apiWithHeaders } from "../api";
 import { SLUG_RE, slugify } from "../util";
 import { ICON_KEYS, VhIcon, iconLabel, resolveProjectIcon, resolveSkillIcon } from "./icons";
@@ -70,8 +73,25 @@ export function EditorDrawer({ schema, target, portfolio, onClose, onSaved, onOp
     else setMessage(e.message);
   };
 
+  // What the form held when it was loaded: anything else is an unsaved change.
+  const loadedSnapshot = useRef<string | null>(null);
+  const snapshot = JSON.stringify([form, [...skillIds].sort(), tags]);
+  const dirty = loaded && loadedSnapshot.current !== null && snapshot !== loadedSnapshot.current;
   useEffect(() => {
+    if (loaded && loadedSnapshot.current === null) loadedSnapshot.current = snapshot;
+  }, [loaded, snapshot]);
+  useUnsavedGuard(dirty, "This entry has unsaved changes. Leave without saving?");
+  const requestClose = () => {
+    if (!dirty || window.confirm("Discard the changes to this entry?")) onClose();
+  };
+
+  // Load the row (and its child rows) whenever another row is opened.
+  const failRef = useLatest(fail);
+  const specRef = useLatest(spec);
+  useEffect(() => {
+    const spec = specRef.current;
     let dead = false;
+    loadedSnapshot.current = null;
     setLoaded(false);
     setRow(null);
     setErrors({});
@@ -104,7 +124,7 @@ export function EditorDrawer({ schema, target, portfolio, onClose, onSaved, onOp
       })
       .catch((e) => {
         if (!dead) {
-          fail(e as ApiError);
+          failRef.current(e as ApiError);
           setLoaded(true);
         }
       });
@@ -114,21 +134,14 @@ export function EditorDrawer({ schema, target, portfolio, onClose, onSaved, onOp
         .then((r) => {
           if (!dead) setChildren((m) => ({ ...m, [c.path]: r.data.filter((x) => x[c.parentApi] === target.id) }));
         })
-        .catch(() => {});
+        .catch((e) => {
+          if (!dead) failRef.current(e as ApiError);
+        });
     });
     return () => {
       dead = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target.resource, target.id]);
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
+  }, [target.resource, target.id, failRef, specRef]);
 
   function body(): { body: Record<string, unknown> } | { local: Record<string, string> } {
     const out: Record<string, unknown> = {};
@@ -268,190 +281,187 @@ export function EditorDrawer({ schema, target, portfolio, onClose, onSaved, onOp
   const parentLabel = spec.parent && !target.parent && !row ? spec.parent.path : null;
 
   return (
-    <div>
-      <div className="scrim show" style={{ zIndex: 85 }} onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label={title} style={{ zIndex: 90 }}>
-        <header>
-          <h2>{title}</h2>
-          <button className="iconbtn" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
-        </header>
-        <div className="body">
-          {!loaded && <p className="sub">Loading…</p>}
-          {message && (
-            <div className="banner bad" role="alert">
-              {message}
-            </div>
-          )}
-          {loaded && parentLabel && (
-            <div className="banner warn">
-              Open this from its {parentLabel.replace("-", " ").replace(/s$/, "")} to add it in the right place.
-            </div>
-          )}
-          {loaded &&
-            spec.fields.map((f) => (
-              <Field
-                key={f.api}
-                f={f}
-                resource={spec.path}
-                auto={autoFor(f)}
-                value={form[f.api] ?? ""}
-                error={errors[f.api]}
-                onChange={(v) => {
-                  const next = { ...form, [f.api]: v };
-                  // a new row: suggest the slug from the first text field until the user types a slug themselves
-                  if (f.type === "slug") setSlugTouched(true);
-                  else if (!editing && !slugTouched && f.api === sourceField?.api && slugField)
-                    next[slugField.api] = slugify(v);
-                  setForm(next);
-                }}
-              />
-            ))}
-          {errors[spec.parent?.api ?? "_"] && (
-            <div className="field">
-              <div className="err">{errors[spec.parent!.api]}</div>
-            </div>
-          )}
-          {errors._ && (
-            <div className="field">
-              <div className="err">{errors._}</div>
-            </div>
-          )}
-          {loaded && spec.skills && (
-            <div className="field">
-              <label>Skills used</label>
-              <input
-                type="text"
-                value={skillQuery}
-                placeholder="Filter skills"
-                aria-label="Filter skills"
-                onChange={(e) => setSkillQuery(e.target.value)}
-              />
-              <div
-                style={{
-                  maxHeight: 220,
-                  overflow: "auto",
-                  border: "1px solid var(--line)",
-                  borderRadius: 4,
-                  padding: 8,
-                  marginTop: 6,
-                }}
-              >
-                {groupedSkills.map((g) => (
-                  <div key={g.id}>
-                    <div className="eyebrow" style={{ margin: "6px 0 2px" }}>
-                      {g.name}
-                    </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
-                      {g.skills.map((s) => (
-                        <label key={s.id} style={{ fontWeight: 400, display: "flex", gap: 5, alignItems: "center" }}>
-                          <input
-                            type="checkbox"
-                            checked={skillIds.has(s.id)}
-                            onChange={() =>
-                              setSkillIds((set) => {
-                                const n = new Set(set);
-                                if (n.has(s.id)) n.delete(s.id);
-                                else n.add(s.id);
-                                return n;
-                              })
-                            }
-                          />
-                          {s.l}
-                        </label>
-                      ))}
-                    </div>
+    <Dialog title={title} onClose={requestClose} variant="drawer" panelClassName="drawer">
+      <header>
+        <h2>{title}</h2>
+        <button className="iconbtn" aria-label="Close" onClick={requestClose}>
+          ×
+        </button>
+      </header>
+      <div className="body">
+        {!loaded && <p className="sub">Loading…</p>}
+        {message && (
+          <div className="banner bad" role="alert">
+            {message}
+          </div>
+        )}
+        {loaded && parentLabel && (
+          <div className="banner warn">
+            Open this from its {parentLabel.replace("-", " ").replace(/s$/, "")} to add it in the right place.
+          </div>
+        )}
+        {loaded &&
+          spec.fields.map((f) => (
+            <Field
+              key={f.api}
+              f={f}
+              resource={spec.path}
+              auto={autoFor(f)}
+              value={form[f.api] ?? ""}
+              error={errors[f.api]}
+              onChange={(v) => {
+                const next = { ...form, [f.api]: v };
+                // a new row: suggest the slug from the first text field until the user types a slug themselves
+                if (f.type === "slug") setSlugTouched(true);
+                else if (!editing && !slugTouched && f.api === sourceField?.api && slugField)
+                  next[slugField.api] = slugify(v);
+                setForm(next);
+              }}
+            />
+          ))}
+        {errors[spec.parent?.api ?? "_"] && (
+          <div className="field">
+            <div className="err">{errors[spec.parent!.api]}</div>
+          </div>
+        )}
+        {errors._ && (
+          <div className="field">
+            <div className="err">{errors._}</div>
+          </div>
+        )}
+        {loaded && spec.skills && (
+          <div className="field">
+            <span className="lbl">Skills used</span>
+            <input
+              type="text"
+              value={skillQuery}
+              placeholder="Filter skills"
+              aria-label="Filter skills"
+              onChange={(e) => setSkillQuery(e.target.value)}
+            />
+            <div
+              style={{
+                maxHeight: 220,
+                overflow: "auto",
+                border: "1px solid var(--line)",
+                borderRadius: 4,
+                padding: 8,
+                marginTop: 6,
+              }}
+            >
+              {groupedSkills.map((g) => (
+                <div key={g.id}>
+                  <div className="eyebrow" style={{ margin: "6px 0 2px" }}>
+                    {g.name}
                   </div>
-                ))}
-              </div>
-              {errors.skillIds && <div className="err">{errors.skillIds}</div>}
-              <div className="help">
-                {skillIds.size} selected. Skills that are not in the list can be added under “Manage skills”.
-              </div>
-            </div>
-          )}
-          {loaded && spec.tags && (
-            <div className="field">
-              <label htmlFor="ed-tags">Other tags (not skills)</label>
-              <textarea id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
-              <div className="help">One per line. Shown as plain tags, not part of the skill filter.</div>
-              {errors.tags && <div className="err">{errors.tags}</div>}
-            </div>
-          )}
-          {editing &&
-            (CHILDREN[spec.path] ?? []).map((c) => (
-              <div className="field" key={c.path}>
-                <div className="sub-h" style={{ marginTop: 8 }}>
-                  {c.label}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
+                    {g.skills.map((s) => (
+                      <label key={s.id} style={{ fontWeight: 400, display: "flex", gap: 5, alignItems: "center" }}>
+                        <input
+                          type="checkbox"
+                          checked={skillIds.has(s.id)}
+                          onChange={() =>
+                            setSkillIds((set) => {
+                              const n = new Set(set);
+                              if (n.has(s.id)) n.delete(s.id);
+                              else n.add(s.id);
+                              return n;
+                            })
+                          }
+                        />
+                        {s.l}
+                      </label>
+                    ))}
+                  </div>
                 </div>
-                {(children[c.path] ?? []).map((r) => (
-                  <div
-                    key={r.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: 8,
-                      padding: "4px 0",
-                      borderTop: "1px solid var(--line)",
-                    }}
-                  >
-                    <span>{String(r.title ?? r.name ?? r.label ?? r.serviceName ?? r.key ?? r.id)}</span>
-                    <button className="btn sm" onClick={() => onOpen({ resource: c.path, id: r.id })}>
-                      Edit
-                    </button>
-                  </div>
-                ))}
-                <button
-                  className="btn sm"
-                  style={{ marginTop: 6 }}
-                  onClick={() => onOpen({ resource: c.path, parent: { api: c.parentApi, id: row!.id } })}
-                >
-                  Add {c.label.toLowerCase().replace(/s$/, "")}
-                </button>
-              </div>
-            ))}
-          {confirmDelete && (
-            <div className="banner bad" role="alert">
-              <b>Delete this?</b>{" "}
-              {Object.entries(confirmDelete).filter(([, n]) => n > 0).length
-                ? "It is used by: " +
-                  Object.entries(confirmDelete)
-                    .filter(([, n]) => n > 0)
-                    .map(([k, n]) => `${n} ${k}`)
-                    .join(", ") +
-                  ". Those links or rows will be removed too."
-                : "Nothing else depends on it."}
-              <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
-                <button className="btn danger" disabled={busy} onClick={doDelete}>
-                  Delete for good
-                </button>
-                <button className="btn" onClick={() => setConfirmDelete(null)}>
-                  Keep it
-                </button>
-              </div>
+              ))}
             </div>
+            {errors.skillIds && <div className="err">{errors.skillIds}</div>}
+            <div className="help">
+              {skillIds.size} selected. Skills that are not in the list can be added under “Manage skills”.
+            </div>
+          </div>
+        )}
+        {loaded && spec.tags && (
+          <div className="field">
+            <label htmlFor="ed-tags">Other tags (not skills)</label>
+            <textarea id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
+            <div className="help">One per line. Shown as plain tags, not part of the skill filter.</div>
+            {errors.tags && <div className="err">{errors.tags}</div>}
+          </div>
+        )}
+        {editing &&
+          (CHILDREN[spec.path] ?? []).map((c) => (
+            <div className="field" key={c.path}>
+              <div className="sub-h" style={{ marginTop: 8 }}>
+                {c.label}
+              </div>
+              {(children[c.path] ?? []).map((r) => (
+                <div
+                  key={r.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    padding: "4px 0",
+                    borderTop: "1px solid var(--line)",
+                  }}
+                >
+                  <span>{String(r.title ?? r.name ?? r.label ?? r.serviceName ?? r.key ?? r.id)}</span>
+                  <button className="btn sm" onClick={() => onOpen({ resource: c.path, id: r.id })}>
+                    Edit
+                  </button>
+                </div>
+              ))}
+              <button
+                className="btn sm"
+                style={{ marginTop: 6 }}
+                onClick={() => onOpen({ resource: c.path, parent: { api: c.parentApi, id: row!.id } })}
+              >
+                Add {c.label.toLowerCase().replace(/s$/, "")}
+              </button>
+            </div>
+          ))}
+        {confirmDelete && (
+          <div className="banner bad" role="alert">
+            <b>Delete this?</b>{" "}
+            {Object.entries(confirmDelete).filter(([, n]) => n > 0).length
+              ? "It is used by: " +
+                Object.entries(confirmDelete)
+                  .filter(([, n]) => n > 0)
+                  .map(([k, n]) => `${n} ${k}`)
+                  .join(", ") +
+                ". Those links or rows will be removed too."
+              : "Nothing else depends on it."}
+            <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
+              <button className="btn danger" disabled={busy} onClick={doDelete}>
+                Delete for good
+              </button>
+              <button className="btn" onClick={() => setConfirmDelete(null)}>
+                Keep it
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <footer>
+        <div>
+          {editing && !spec.singleton && (
+            <button className="btn" onClick={askDelete} disabled={busy}>
+              Delete…
+            </button>
           )}
         </div>
-        <footer>
-          <div>
-            {editing && !spec.singleton && (
-              <button className="btn" onClick={askDelete} disabled={busy}>
-                Delete…
-              </button>
-            )}
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="btn pri" onClick={save} disabled={busy || !loaded}>
-              {busy ? "Saving…" : "Save"}
-            </button>
-          </div>
-        </footer>
-      </aside>
-    </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn" onClick={requestClose}>
+            Cancel
+          </button>
+          <button className="btn pri" onClick={save} disabled={busy || !loaded}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </footer>
+    </Dialog>
   );
 }
 

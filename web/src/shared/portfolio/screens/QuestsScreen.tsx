@@ -39,7 +39,7 @@ export function QuestsScreen() {
         <div className="split">
           <aside>
             <Rule>Roles</Rule>
-            <ul className="rows" onKeyDown={onKey} aria-label="Roles">
+            <ul className="rows" aria-label="Roles">
               {roles.map((r) => {
                 const dim = active && !matches(filter, r);
                 const act = isActiveRole(r.duration);
@@ -51,6 +51,7 @@ export function QuestsScreen() {
                       aria-current={r.id === cur?.id ? "true" : undefined}
                       tabIndex={r.id === cur?.id ? 0 : -1}
                       onClick={() => setSel(r.id)}
+                      onKeyDown={onKey}
                     >
                       <span className={"gem " + (act ? "up" : "unknown")} aria-hidden="true" />
                       <span className="t">

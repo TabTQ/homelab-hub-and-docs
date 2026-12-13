@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { useToast } from "../components/Toast";
+import { Dialog } from "../components/Dialog";
 import type { Portfolio, ResourceSchema } from "../types";
 import { EditorDrawer, type OpenTarget } from "./EditorDrawer";
 import type { PaletteItem } from "../components/Palette";
@@ -89,9 +90,10 @@ export function PortfolioAdmin({
         setError(null);
       })
       .catch(fail);
+    // The publish line is a hint: if it cannot be read, it is left out rather than shown wrong.
     api<Publish>("/api/admin/portfolio/publish-status")
       .then(setPublish)
-      .catch(() => {});
+      .catch(() => setPublish(null));
   }, [fail]);
 
   useEffect(() => {
@@ -139,7 +141,7 @@ export function PortfolioAdmin({
               onClick={() =>
                 api("/api/admin/portfolio/republish", { method: "POST" })
                   .then(() => {
-                    toast("Published.");
+                    toast.success("Published.");
                     reload();
                   })
                   .catch(fail)
@@ -171,79 +173,75 @@ export function PortfolioAdmin({
           onSaved={(stale) => {
             setTarget(null);
             reload();
-            toast(
-              stale ? "Saved, but the public site could not be updated yet. It will retry." : "Saved and published.",
-            );
+            if (stale) toast.info("Saved, but the public site could not be updated yet. It will retry.");
+            else toast.success("Saved and published.");
           }}
         />
       )}
       {managing && (
-        <div>
-          <div className="scrim show" style={{ zIndex: 85 }} onClick={() => setManaging(false)} />
-          <aside className="drawer" role="dialog" aria-modal="true" aria-label="Manage skills" style={{ zIndex: 90 }}>
-            <header>
-              <h2>Manage skills</h2>
-              <button className="iconbtn" aria-label="Close" onClick={() => setManaging(false)}>
-                ×
+        <Dialog title="Manage skills" onClose={() => setManaging(false)} variant="drawer" panelClassName="drawer">
+          <header>
+            <h2>Manage skills</h2>
+            <button className="iconbtn" aria-label="Close" onClick={() => setManaging(false)}>
+              ×
+            </button>
+          </header>
+          <div className="body">
+            <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+              <button
+                className="btn"
+                onClick={() => {
+                  setManaging(false);
+                  setTarget({ resource: "skill-groups" });
+                }}
+              >
+                Add group
               </button>
-            </header>
-            <div className="body">
-              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setManaging(false);
-                    setTarget({ resource: "skill-groups" });
-                  }}
-                >
-                  Add group
-                </button>
-              </div>
-              {data.skills.map((g) => (
-                <div key={g.id} style={{ marginBottom: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <b>{g.name}</b>
-                    <span style={{ display: "flex", gap: 6 }}>
-                      <button
-                        className="btn sm"
-                        onClick={() => {
-                          setManaging(false);
-                          setTarget({ resource: "skill-groups", id: g.id });
-                        }}
-                      >
-                        Edit group
-                      </button>
-                      <button
-                        className="btn sm"
-                        onClick={() => {
-                          setManaging(false);
-                          setTarget({ resource: "skills", parent: { api: "groupId", id: g.id } });
-                        }}
-                      >
-                        Add skill
-                      </button>
-                    </span>
-                  </div>
-                  <div className="chips">
-                    {g.skills.map((s) => (
-                      <button
-                        key={s.id}
-                        className="sk"
-                        onClick={() => {
-                          setManaging(false);
-                          setTarget({ resource: "skills", id: s.id });
-                        }}
-                      >
-                        {s.l}
-                        <span className="n">{s.n || "—"}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
             </div>
-          </aside>
-        </div>
+            {data.skills.map((g) => (
+              <div key={g.id} style={{ marginBottom: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <b>{g.name}</b>
+                  <span style={{ display: "flex", gap: 6 }}>
+                    <button
+                      className="btn sm"
+                      onClick={() => {
+                        setManaging(false);
+                        setTarget({ resource: "skill-groups", id: g.id });
+                      }}
+                    >
+                      Edit group
+                    </button>
+                    <button
+                      className="btn sm"
+                      onClick={() => {
+                        setManaging(false);
+                        setTarget({ resource: "skills", parent: { api: "groupId", id: g.id } });
+                      }}
+                    >
+                      Add skill
+                    </button>
+                  </span>
+                </div>
+                <div className="chips">
+                  {g.skills.map((s) => (
+                    <button
+                      key={s.id}
+                      className="sk"
+                      onClick={() => {
+                        setManaging(false);
+                        setTarget({ resource: "skills", id: s.id });
+                      }}
+                    >
+                      {s.l}
+                      <span className="n">{s.n || "—"}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Dialog>
       )}
     </>
   );

@@ -156,7 +156,7 @@ export function PortfolioShell({ data, edit, header, ribbon, extraPalette }: She
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (paletteOpen || tour || e.ctrlKey || e.metaKey || e.altKey || inField(e.target)) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return; // an edit drawer is open
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return; // a drawer or dialog is open
       const k = e.key.toLowerCase();
       if (k !== "q" && k !== "e") return;
       const i = TABS.findIndex((t) => t.key === tab) + (k === "e" ? 1 : -1);
@@ -226,7 +226,8 @@ export function PortfolioShell({ data, edit, header, ribbon, extraPalette }: She
 
   return (
     <PortfolioContext.Provider value={ctx}>
-      <div className={"pf" + (editing ? " editing" : "")} onClick={onRootClick}>
+      {/* In the editor, clicks on tab links (mouse or Enter) are caught here; the wrapper itself has no role. */}
+      <div className={"pf" + (editing ? " editing" : "")} role="presentation" onClick={onRootClick}>
         {!editing && <Embers />}
         {header}
         {ribbon && <div className="pf-ribbon">{ribbon}</div>}

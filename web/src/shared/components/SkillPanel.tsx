@@ -32,11 +32,7 @@ export function SkillPanel(p: Props) {
   const badge = filter.picked.size + (qt.length ? 1 : 0);
 
   return (
-    <aside
-      className={"panel" + (p.drawerOpen ? " open" : "")}
-      aria-label="Skill filter"
-      onClick={p.collapsed ? p.onExpand : undefined}
-    >
+    <aside className={"panel" + (p.drawerOpen ? " open" : "")} aria-label="Skill filter">
       <button className="rail" aria-label="Open skill filter" onClick={p.onExpand}>
         <span className="bd">{badge}</span>
         <span className="vt">Skills</span>

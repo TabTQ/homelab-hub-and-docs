@@ -170,7 +170,7 @@ describe("quests", () => {
     fireEvent.click(screen.getByRole("button", { name: /Old Role/ }));
     expect(screen.getByRole("heading", { name: "Old Role", level: 2 })).toBeTruthy();
     expect(screen.getByText("Did an old thing")).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("list", { name: "Roles" }), { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /Old Role/ }), { key: "ArrowUp" });
     expect(screen.getByRole("heading", { name: "Lead Role", level: 2 })).toBeTruthy();
   });
   it("marks Present roles Active and sorts matches first when filtered", async () => {

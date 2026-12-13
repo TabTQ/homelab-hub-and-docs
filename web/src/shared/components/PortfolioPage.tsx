@@ -17,6 +17,7 @@ import { Palette, usePaletteHotkey, type PaletteItem } from "./Palette";
 import { SkillPanel, type Visibility } from "./SkillPanel";
 import { useToast } from "./Toast";
 import { PortfolioContext, type PortfolioEditHooks } from "../portfolio/context";
+import { useLatest } from "../app/useLatest";
 
 export type { PortfolioEditHooks };
 
@@ -707,28 +708,29 @@ export function PortfolioPage({ data, hooks, header, ribbon, embedded = false, h
     clear();
     setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
   };
-  const paletteItems: PaletteItem[] = useMemo(
-    () => [
-      ...SECTIONS.map(([id, t]) => ({ group: "Sections", title: t, hint: "Jump to", run: jump(id) })),
-      ...data.experience.map((e) => ({ group: "Experience", title: e.role, hint: e.company, run: jump(e.id) })),
-      ...data.projects.map((x) => ({ group: "Projects", title: x.title, hint: x.kind, run: jump(x.id) })),
-      ...data.homelab.map((d) => ({ group: "Homelab", title: d.name, hint: d.ip ?? "", run: jump(d.id) })),
+  // The items are rebuilt only when the content changes; their actions call the latest handlers.
+  const act = useLatest({ jump, pickSkill, setCollapsedPersist });
+  const paletteItems: PaletteItem[] = useMemo(() => {
+    const to = (id: string) => () => act.current.jump(id)();
+    return [
+      ...SECTIONS.map(([id, t]) => ({ group: "Sections", title: t, hint: "Jump to", run: to(id) })),
+      ...data.experience.map((e) => ({ group: "Experience", title: e.role, hint: e.company, run: to(e.id) })),
+      ...data.projects.map((x) => ({ group: "Projects", title: x.title, hint: x.kind, run: to(x.id) })),
+      ...data.homelab.map((d) => ({ group: "Homelab", title: d.name, hint: d.ip ?? "", run: to(d.id) })),
       ...data.skills.flatMap((g) =>
         g.skills.map((sk) => ({
           group: "Skills",
           title: sk.l,
           hint: sk.n ? `${sk.n} linked` : "no linked content",
           run: () => {
-            pickSkill(sk.l);
-            setCollapsedPersist(false);
+            act.current.pickSkill(sk.l);
+            act.current.setCollapsedPersist(false);
           },
         })),
       ),
       ...extraPalette,
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    ],
-    [data, extraPalette],
-  );
+    ];
+  }, [data, extraPalette, act]);
 
   return (
     <>
@@ -818,7 +820,8 @@ export function PortfolioPage({ data, hooks, header, ribbon, embedded = false, h
           ? ` · ${filter.picked.size + (tokens(filter.q).length ? 1 : 0)}`
           : ""}
       </button>
-      <div className={"scrim" + (drawer ? " show" : "")} onClick={() => setDrawer(false)} />
+      {/* Beside the skill drawer on phones: a tap closes it (its own close button does the same for the keyboard). */}
+      <div className={"scrim" + (drawer ? " show" : "")} role="presentation" onClick={() => setDrawer(false)} />
       {!embedded && <Palette items={paletteItems} open={paletteOpen} onClose={() => setPaletteOpen(false)} />}
       {!embedded && <PaletteTrigger onOpen={() => setPaletteOpen(true)} toast={toast} />}
     </>
