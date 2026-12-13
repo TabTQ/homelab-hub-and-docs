@@ -86,3 +86,6 @@ docs:
   backup:
     keep: 14
     cron: "0 40 3 * * *"
+    # Run after each backup (sh -c, with BACKUP_PATH set), e.g. restic or rclone to an encrypted remote. Nothing is bundled.
+    offbox-command: ${DOCS_BACKUP_OFFBOX_COMMAND:}
+    offbox-timeout: ${DOCS_BACKUP_OFFBOX_TIMEOUT:PT1H}

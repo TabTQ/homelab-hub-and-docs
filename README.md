@@ -746,7 +746,22 @@ dashboard-icons and Material Design Icons repositories. A missing icon shows a l
 
 ## Operations
 
-- **Backup:** copy `$HUB_DATA/hub` (the nightly `backups/*.db` files are consistent SQLite copies). Restore: stop, place a backup as `hub.db`, start. Dashboard YAML versions can be restored from the Config page.
+- **Backups:** every night (and on *Back up now*) the hub writes `backups/hub-<time>.db` and Docs writes `backups/docs-<time>/`
+  (`docs.db` plus `blobs/`, hard-linked, so unchanged files take no extra space). Each copy is made with `VACUUM INTO` and must pass
+  `PRAGMA integrity_check`, or it is deleted and the failure logged. The newest 14 are kept (`hub.backup.keep`, `docs.backup.keep`).
+  `secrets.env` and `ssh/` are not in these copies; keep them in your password manager or include them in the off-box job.
+- **Off the box, encrypted:** set `HUB_BACKUP_OFFBOX_COMMAND` / `DOCS_BACKUP_OFFBOX_COMMAND` to a shell command that runs after each
+  backup, in the background, with the backup's path in `$BACKUP_PATH` (also `$BACKUP_NAME`, `$BACKUP_DIR`); it is killed after
+  `HUB_BACKUP_OFFBOX_TIMEOUT` (default `PT1H`) and a failure is logged. Nothing is bundled: mount a static `restic` or `rclone` binary
+  read-only into the container, or leave the hook empty and run the same tool from the host's cron on `$HUB_DATA/hub/backups`.
+  Example with restic to the Proxmox Backup Server host over SFTP (restic encrypts everything; the password comes from a file):
+  `HUB_BACKUP_OFFBOX_COMMAND='RESTIC_PASSWORD_FILE=/run/secrets/restic_password restic --no-cache -r sftp:backup@pbs.example.lan:/srv/restic/hub backup "$BACKUP_PATH"'`.
+  With rclone, use a `crypt` remote: `rclone copy "$BACKUP_PATH" hubcrypt:hub/"$BACKUP_NAME"`.
+- **Restore:** `scripts/restore-backup.sh hub hub-<time>.db` (or `docs docs-<time>`) stops the container, checks the backup
+  (`integrity_check`), keeps the current database as `hub.db.before-restore-<time>`, copies the backup in, checks it again and starts the
+  container. Docs also gets back any blob its `blobs/` folder lost. For an off-box copy, restore it into the `backups/` folder first
+  (`restic restore latest --target ...`). Without Docker: `--local --jar <app jar> --data <data dir>`. Dashboard YAML versions can also be
+  restored from the Config page.
 - **Updates:** rebuild and redeploy. Watchtower is deliberately excluded (label `com.centurylinklabs.watchtower.enable=false`) because the images are built locally and exist in no registry.
 - **Memory limits:** some Raspberry Pi kernels have no memory cgroup, so container `mem_limit` does nothing there. The JVM heap is therefore set explicitly (`-Xmx`).
 - **Logs:** `docker logs hub-internal`. The audit log is in the database (`audit_log`).
@@ -756,7 +771,7 @@ dashboard-icons and Material Design Icons repositories. A missing icon shows a l
 
 ## Measured on a Raspberry Pi 4
 
-Single sample on a Pi 4 (8 GB), JDK 17 in Docker, a few minutes of use. Not a long-run or leak test.
+Single sample on a Pi 4 (8 GB), JDK 17 in Docker (before the move to Java 21), a few minutes of use. Not a long-run or leak test.
 
 | | `hub-internal` | `hub-public` (measured on the Pi, before it moved to the LXC) |
 |---|---|---|
@@ -827,8 +842,9 @@ load files from their own bundle (and `fetch` them), plus the CDNs ticked on the
 and migrates the real portfolio export when `.scratch/export-out/` has it) and runs the Docs and portfolio browser tests, including stopping and
 starting `docs-internal` while both public sites keep answering; in the browser, `*.example.test` resolves to 127.0.0.1 so public pages are visited by hostname.
 
-**Backups.** `docs-internal` backs up `docs.db` nightly (`VACUUM INTO`, 14 kept) into `DOCS_DATA/internal/backups`. The
-`blobs/` folder (images, attachments, app files) is **not** in that copy: include `DOCS_DATA` in the Proxmox backup of the LXC.
+**Backups.** `docs-internal` backs up nightly into `DOCS_DATA/internal/backups/docs-<time>/`: a checked copy of `docs.db` and the
+`blobs/` folder (images, attachments, app files) as hard links, 14 kept. See *Operations* for the off-box hook and the restore script;
+the Proxmox backup of the LXC is still a good second copy.
 
 ## Known limitations and what is not verified
 

@@ -31,6 +31,8 @@ services:
       DOCS_PORTFOLIO_URL: ${DOCS_PORTFOLIO_URL:-}
       DOCS_MAX_ASSET_MB: ${DOCS_MAX_ASSET_MB:-20}
       DOCS_MAX_BUNDLE_MB: ${DOCS_MAX_BUNDLE_MB:-25}
+      # Optional off-box copy after each nightly backup (README, Operations: Backups). The image bundles no restic/rclone.
+      DOCS_BACKUP_OFFBOX_COMMAND: ${DOCS_BACKUP_OFFBOX_COMMAND:-}
       # Cloudflare route automation: needs only outbound HTTPS to api.cloudflare.com. Off unless DOCS_CF_AUTOMATION_ENABLED=true.
       DOCS_CF_AUTOMATION_ENABLED: ${DOCS_CF_AUTOMATION_ENABLED:-false}
       DOCS_CF_DRY_RUN: ${DOCS_CF_DRY_RUN:-false}

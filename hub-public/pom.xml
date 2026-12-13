@@ -13,6 +13,11 @@
   <dependencies>
     <dependency>
       <groupId>com.homelabhub</groupId>
+      <artifactId>web-common</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.homelabhub</groupId>
       <artifactId>hub-snapshot</artifactId>
       <version>${project.version}</version>
     </dependency>

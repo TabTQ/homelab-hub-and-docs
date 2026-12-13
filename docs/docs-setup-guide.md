@@ -263,12 +263,14 @@ leave it `false` if you still use the LAN address.
 
 ## 12. Backups
 
-- `docs-internal` writes a nightly copy of the database to `/opt/homelab-docs/data/internal/backups` (14 kept).
-- Images, attachments and app files live in `/opt/homelab-docs/data/internal/blobs`, which the database copy does **not** contain.
-  Back up the whole LXC: Proxmox → **Datacenter** → **Backup** → **Add**: select the `docs` container, mode **Snapshot**, a schedule
+- `docs-internal` writes a nightly backup to `/opt/homelab-docs/data/internal/backups/docs-<time>/` (14 kept): a copy of the database
+  that passed `PRAGMA integrity_check`, and the images, attachments and app files of `blobs/` as hard links.
+- For an encrypted copy off the LXC, set `DOCS_BACKUP_OFFBOX_COMMAND` in `deploy/docs/.env` (restic or rclone, see the README, *Operations*).
+- Also back up the whole LXC: Proxmox → **Datacenter** → **Backup** → **Add**: select the `docs` container, mode **Snapshot**, a schedule
   (e.g. daily 03:00), your backup storage, retention as you like.
-- To restore only Docs data: stop the stack, put back `docs.db` (and `blobs/` from the LXC backup), start the stack. The public site
-  is rebuilt from the database at startup.
+- To restore only Docs data: `scripts/restore-backup.sh docs docs-<time>` (it stops `docs-internal`, checks the backup, keeps the
+  current `docs.db` as `docs.db.before-restore-<time>`, copies the backup and any missing blobs back, and starts it again). The public
+  site is rebuilt from the database at startup.
 
 ## 13. Updating
 

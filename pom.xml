@@ -17,6 +17,7 @@
 
   <modules>
     <module>hub-snapshot</module>
+    <module>web-common</module>
     <module>hub-auth</module>
     <module>hub-internal</module>
     <module>hub-public</module>

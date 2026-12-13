@@ -19,6 +19,17 @@ public class DocsApplication {
             System.exit(com.homelabhub.docs.portfolio.ImportCli.run(args, System.getenv().getOrDefault("DOCS_DATA_DIR", "./data")));
             return;
         }
+        if (args.length > 0 && args[0].equals("restore-backup")) {
+            // restore-backup <backup> [data dir]: the app must be stopped (scripts/restore-backup.sh does that)
+            if (args.length < 2 || args.length > 3) {
+                System.err.println("Usage: restore-backup <backup directory or file> [data dir, default DOCS_DATA_DIR]");
+                System.exit(2);
+            }
+            String data = args.length == 3 ? args[2] : System.getenv().getOrDefault("DOCS_DATA_DIR", "./data");
+            System.exit(com.homelabhub.common.backup.SqliteBackup.restoreCli(new String[] {args[0], args[1], data, "docs.db"},
+                    java.time.Clock.systemUTC()));
+            return;
+        }
         if (args.length > 0 && args[0].equals("migrate-portfolio")) {
             System.exit(com.homelabhub.docs.portfolio.PortfolioMigrator.run(args, System.getenv().getOrDefault("DOCS_DATA_DIR", "./data")));
             return;

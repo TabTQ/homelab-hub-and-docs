@@ -21,6 +21,7 @@ class BackupServiceTest {
 
     @TempDir Path dir;
     JdbcClient jdbc;
+    SingleConnectionDataSource ds;
     AtomicLong clockSeconds = new AtomicLong(1_790_000_000L);
     Clock clock = new Clock() {
         @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
@@ -30,7 +31,7 @@ class BackupServiceTest {
 
     @BeforeEach
     void setUp() {
-        var ds = new SingleConnectionDataSource("jdbc:sqlite:" + dir.resolve("live.db") + "?foreign_keys=on&journal_mode=WAL", true);
+        ds = new SingleConnectionDataSource("jdbc:sqlite:" + dir.resolve("live.db") + "?foreign_keys=on&journal_mode=WAL", true);
         ds.setSuppressClose(true);
         Flyway.configure().dataSource(ds).load().migrate();
         jdbc = JdbcClient.create(ds);
@@ -38,7 +39,7 @@ class BackupServiceTest {
     }
 
     private BackupService service(int keep) {
-        return new BackupService(jdbc, clock, dir.toString(), dir.resolve("backups").toString(), keep);
+        return new BackupService(ds, clock, dir.toString(), dir.resolve("backups").toString(), keep);
     }
 
     @Test
@@ -85,7 +86,7 @@ class BackupServiceTest {
     @Test
     void aPathWithAQuoteInItIsHandledLiterally() throws Exception {
         Path odd = dir.resolve("it's here");
-        Path b = new BackupService(jdbc, clock, dir.toString(), odd.toString(), 5).backupNow();
+        Path b = new BackupService(ds, clock, dir.toString(), odd.toString(), 5).backupNow();
         assertThat(b).exists().hasParent(odd);
     }
 
