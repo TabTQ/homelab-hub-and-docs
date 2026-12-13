@@ -44,7 +44,7 @@ class NewWidgetsTest {
     void setUp() throws Exception {
         server.resetAll();
         Path f = dir.resolve("secrets.env");
-        Files.writeString(f, "PROM_PW=prom-pass\n");
+        com.homelabhub.internal.TestSupport.writeSecrets(f, "PROM_PW=prom-pass\n");
         secrets = new SecretStore(f.toString(), dir.toString());
     }
 

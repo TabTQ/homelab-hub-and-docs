@@ -18,7 +18,6 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.homelabhub.internal.TestSupport;
 import com.homelabhub.internal.config.ConfigStore;
 import com.homelabhub.internal.proxmox.ProxmoxClient;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -78,11 +77,7 @@ class WidgetServiceTest {
     private static WireMockServer upstream;
 
     static {
-        try {
-            Files.writeString(DIR.resolve("secrets.env"), "QB_PW=qb-secret-pass\n");
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+        TestSupport.writeSecrets(DIR.resolve("secrets.env"), "QB_PW=qb-secret-pass\n");
     }
 
     @DynamicPropertySource

@@ -16,11 +16,17 @@ echo "$pi" | grep -qE '^  hub-internal:' || fail "the Pi compose lost hub-intern
 grep -qE 'HUB_PUBLIC_PORT|HUB_SNAPSHOT_DIR' deploy/docker-compose.yml deploy/.env.example && fail "the Pi deploy files still mention HUB_PUBLIC_PORT/HUB_SNAPSHOT_DIR"
 
 # 2. Docs compose with only the Docs variables.
-docs=$(env -i PATH="$PATH" HOME="$HOME" DOCS_PASSWORD_HASH=x TUNNEL_TOKEN=x docker compose -f deploy/docs/docker-compose.yml config)
+docs=$(env -i PATH="$PATH" HOME="$HOME" DOCS_PASSWORD_HASH=x docker compose -f deploy/docs/docker-compose.yml config)
 if echo "$docs" | grep -qE '^    depends_on:'; then fail "a Docs service has depends_on; no service may depend on another (independence)"; fi
 for svc in docs-internal docs-public hub-public cloudflared; do
   echo "$docs" | grep -qE "^  $svc:" || fail "the Docs compose lost $svc"
 done
 echo "$docs" | awk '/^  hub-public:/{f=1;next} /^  [a-z]/{f=0} f' | grep -qE '^    ports:' && fail "hub-public publishes a host port"
 echo "$docs" | awk '/^  docs-public:/{f=1;next} /^  [a-z]/{f=0} f' | grep -qE '^    ports:' && fail "docs-public publishes a host port"
+# 3. Tokens travel as compose secrets (files), never as environment variables.
+for t in PROXMOX_API_TOKEN DOCS_CF_API_TOKEN DOCS_GH_TOKEN TUNNEL_TOKEN; do
+  echo "$pi$docs" | grep -qE "^      $t:" && fail "$t is passed as an environment variable; use the compose secret"
+done
+echo "$pi" | grep -q 'PROXMOX_API_TOKEN_FILE: /run/secrets/proxmox_api_token' || fail "hub-internal lost its Proxmox token secret"
+echo "$docs" | grep -q -- '--token-file' || fail "cloudflared no longer reads its token from a file"
 echo "OK: deployment files"

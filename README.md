@@ -494,7 +494,8 @@ dockerHosts:
 | `HUB_BUDGET_ZONE` | time zone for "today" on the Budget page (settlement dates, "This month" export); default `Asia/Kolkata` |
 | `HUB_PORT` / `HUB_PUBLIC_PORT` | 3010 / 3011 |
 | `HUB_DATA` | host folder for the data volume |
-| `PROXMOX_API_URL`, `PROXMOX_API_TOKEN` | Proxmox API access (`user@realm!tokenid=secret`) |
+| `PROXMOX_API_URL` | Proxmox API address |
+| `PROXMOX_API_TOKEN_FILE` | file holding the Proxmox API token (`user@realm!tokenid=secret`). The compose file sets it to the compose secret `/run/secrets/proxmox_api_token`, read from `deploy/secrets/proxmox_api_token` (`HUB_SECRETS_DIR`). `PROXMOX_API_TOKEN` still works outside compose, but not together with the `_FILE` variant. Docs has the same for `DOCS_CF_API_TOKEN_FILE` and `DOCS_GH_TOKEN_FILE`. |
 | `PROXMOX_TLS_MODE`, `PROXMOX_TLS_FINGERPRINT` | `pinned` (default), `system` or `insecure` |
 | `HUB_INTERNAL_JAVA_OPTS`, `HUB_PUBLIC_JAVA_OPTS` | JVM flags (default heap `-Xmx256m` / `-Xmx160m`) |
 | `HUB_TERMINAL_ENABLED` | `true` turns the Terminal page on (default `false`). Ignored when `HUB_AUTH_MODE=none` or no password is set |
@@ -503,7 +504,7 @@ dockerHosts:
 | `HUB_DOCKER_COMMAND_TIMEOUT_SECONDS`, `HUB_DOCKER_JOB_TIMEOUT_SECONDS`, `HUB_DOCKER_LOG_FOLLOW_MAX_SECONDS` | Docker limits: 20 / 900 / 1800 |
 
 ### Data folder (`$HUB_DATA/hub`)
-`hub.db` · `config/dashboard.yaml` · `secrets.env` (`chmod 600`, lines `NAME=value`) · `images/` (portfolio images at `/images/`,
+`hub.db` · `config/dashboard.yaml` · `secrets.env` (lines `NAME=value`; must be `chmod 600` and owned by uid 10001: a file group or others can read is **not loaded**, an error with the `chmod` command is logged and every secret from it counts as unset until fixed) · `images/` (portfolio images at `/images/`,
 downloaded icons in `images/icons/`) · `backups/` (nightly, last 14) · `ssh/` (the Terminal and Docker pages' private keys, mode 600, owner uid 10001). The portfolio no longer lives here: its tables stay in `hub.db` untouched as the rollback copy (see the cutover in `docs/docs-setup-guide.md`).
 
 ## Security
@@ -520,7 +521,7 @@ side cannot reach the privileged side, and that a mistake in the browser cannot 
 | **Content security** | Strict CSP (`script-src 'self'`, no third-party origins, `frame-ancestors 'none'`, `form-action 'self'`), `nosniff`. Self-hosted fonts and icons. Links from config are checked for scheme, external links use `rel="noopener noreferrer"`, icon names cannot escape their folder. |
 | **Power actions** | Prepare/confirm with a **one-time token bound to one action and one session, valid 30 s**. Typed confirmation for destructive actions. Per-target in-flight lock (a second click answers 409). Every attempt goes to `audit_log`. Guest and node identifiers are validated before any Proxmox call. |
 | **Proxmox** | Certificate **pinning** by default, 3 s connect and 10 s request timeouts, no redirects, task IDs (UPIDs) validated, the token never appears in logs or error messages. |
-| **Secrets** | Only as `${secret:NAME}` references; values live in `secrets.env` (mode 600) or environment. A plaintext credential in the YAML is a validation error. The client never receives secrets or hidden URLs. |
+| **Secrets** | Only as `${secret:NAME}` references; values live in `secrets.env` (refused unless mode 600) or environment. Upstream tokens (Proxmox, Cloudflare, GitHub, the tunnel) are compose secrets read from files (`*_FILE`), never environment variables, so they stay out of `docker inspect`. A plaintext credential in the YAML is a validation error. The client never receives secrets or hidden URLs. |
 | **Config parsing** | YAML parsed without object construction, aliases refused, size limits, atomic writes, `If-Match` on save. |
 | **Budget** | Everything under `/api/admin/budget`, so it needs the login in both `all` and `edit` modes and CSRF on writes (tested). Field-by-field server validation with caps (₹10,00,00,000.00 per amount, 50 people, months 2000-01..2100-12, statements up to 5 years), optimistic locking, bound SQL parameters only. The PDF file name is made by the server, never from user text; text the PDF font cannot draw is replaced, not trusted. |
 | **Portfolio writes** | In `docs-internal` now, behind the Docs login (`DOCSSESSION`, all auth modes and CSRF tested). Server-side validation of every field (slugs, enums, URLs with unsafe schemes refused), optimistic locking, transactional writes, snapshot written atomically. The hub has no portfolio routes any more (they answer 404). |
@@ -543,7 +544,21 @@ side cannot reach the privileged side, and that a mistake in the browser cannot 
   ```
   Note that Docker-published ports bypass `ufw`; this one is not published (host networking), so the rule applies. If you only ever use the dashboard through `tailscale serve`, set `SERVER_ADDRESS=127.0.0.1` in the `hub-internal` environment instead and the app listens on loopback only (Wake-on-LAN still works, the legacy routes are then reachable only through the proxy).
 - Set `LEGACY_API_KEY` in `secrets.env` (and give it to the callers), or list the callers in `HUB_LEGACY_ALLOWED_NETWORKS`. Callers that used `GET /node/...` must switch to `POST`.
-- Use a Proxmox API token limited to the permissions the buttons need.
+- Use least-privilege tokens:
+  - **Proxmox:** a dedicated user and an API token with privilege separation, holding only a role with `VM.Audit`, `VM.PowerMgmt`, `Sys.Audit` and `Sys.PowerMgmt` (the last only if you use the node shutdown/reboot buttons), granted on `/vms` (or the pool of the guests you declared) and `/nodes`:
+    ```bash
+    pveum role add HubPower -privs "VM.Audit,VM.PowerMgmt,Sys.Audit,Sys.PowerMgmt"
+    pveum user add hub@pve
+    pveum aclmod /vms -user hub@pve -role HubPower
+    pveum aclmod /nodes -user hub@pve -role HubPower
+    pveum user token add hub@pve dashboard --privsep 1
+    pveum aclmod /vms -token 'hub@pve!dashboard' -role HubPower
+    pveum aclmod /nodes -token 'hub@pve!dashboard' -role HubPower
+    ```
+    Widgets that read Proxmox should use a separate read-only (`PVEAuditor`) token in `secrets.env`.
+  - **Cloudflare (Docs):** `Account > Cloudflare Tunnel: Edit` and `Zone > DNS: Edit`, restricted to the one account and zone.
+  - **GitHub (Docs):** a fine-grained token for the one Pages repository only, `Contents: read and write` and `Pages: read`, with an expiry.
+  - **Tunnel:** the `docs` tunnel's own token, never an account-wide credential.
 
 ## API overview
 
@@ -617,10 +632,16 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
 First-time steps: create the password hash (`printf 'pw\n' | java -jar hub-internal/target/*.jar hash-password`), copy
-`deploy/.env.example` to `deploy/.env`, pin the Proxmox certificate
+`deploy/.env.example` to `deploy/.env`, create the token file
+(`install -d -m 700 deploy/secrets && install -m 400 -o 10001 -g 10001 /dev/null deploy/secrets/proxmox_api_token`, then write the
+token into it; an empty file means no Proxmox), pin the Proxmox certificate
 (`java -jar hub-internal.jar fingerprint <host>:8006`, and compare it with the Proxmox UI before trusting it), create
-`$HUB_DATA/hub/secrets.env`, and download icons with `tools/fetch-icons`. The portfolio is set up on the Docs LXC: `docs-internal.jar import` (from the
+`$HUB_DATA/hub/secrets.env` (`chmod 600`, `chown 10001:10001`), and download icons with `tools/fetch-icons`. The portfolio is set up on the Docs LXC: `docs-internal.jar import` (from the
 old Postgres export) or `migrate-portfolio --from <hub backup>` (from an existing hub, see `docs/docs-setup-guide.md`).
+
+**Upgrading from a version that kept `PROXMOX_API_TOKEN` in `deploy/.env`:** create `deploy/secrets/proxmox_api_token` as above,
+move the token into it and delete the line from `.env` (setting both is a start-up error). `secrets.env` must be `chmod 600`
+or it is not loaded. Callers of the legacy routes need `LEGACY_API_KEY` or `HUB_LEGACY_ALLOWED_NETWORKS` (see *Security*).
 
 Command-line tools built into the hub jar: `hash-password`, `fingerprint`, `validate-config`, `terminal-hostkey` (`import` now only points to Docs). Built into the Docs jar: `hash-password`, `import`, `migrate-portfolio`.
 

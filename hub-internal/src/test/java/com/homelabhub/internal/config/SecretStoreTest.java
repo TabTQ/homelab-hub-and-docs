@@ -15,7 +15,7 @@ class SecretStoreTest {
 
     private SecretStore store(String content) throws Exception {
         Path f = dir.resolve("secrets.env");
-        Files.writeString(f, content);
+        com.homelabhub.internal.TestSupport.writeSecrets(f, content);
         return new SecretStore(f.toString(), dir.toString());
     }
 
@@ -58,7 +58,7 @@ class SecretStoreTest {
         var s = store("A=old\n");
         assertThat(s.get("A")).contains("old");
         Path f = dir.resolve("secrets.env");
-        Files.writeString(f, "A=new\nB=added\n");
+        com.homelabhub.internal.TestSupport.writeSecrets(f, "A=new\nB=added\n");
         Files.setLastModifiedTime(f, FileTime.fromMillis(System.currentTimeMillis() + 5000));
         assertThat(s.get("A")).contains("new");
         assertThat(s.get("B")).contains("added");
@@ -72,7 +72,22 @@ class SecretStoreTest {
 
     @Test
     void theDefaultLocationIsInsideTheDataDirectory() throws Exception {
-        Files.writeString(dir.resolve("secrets.env"), "X=1\n");
+        com.homelabhub.internal.TestSupport.writeSecrets(dir.resolve("secrets.env"), "X=1\n");
         assertThat(new SecretStore("", dir.toString()).get("X")).contains("1");
+    }
+
+    @Test
+    void aFileOthersCanReadIsNotLoadedUntilItIsFixed() throws Exception {
+        var s = store("A=1\n");
+        Path f = dir.resolve("secrets.env");
+        Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        assertThat(s.get("A")).isEmpty();
+        assertThat(s.refused()).isTrue();
+        assertThatThrownBy(() -> s.resolve("${secret:A}")).hasMessageContaining("chmod 600 " + f);
+        Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        assertThat(s.get("A")).contains("1");
+        assertThat(s.refused()).isFalse();
+        Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw----r--"));
+        assertThat(s.isSet("A")).isFalse();
     }
 }

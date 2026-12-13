@@ -34,22 +34,25 @@ services:
       # Cloudflare route automation: needs only outbound HTTPS to api.cloudflare.com. Off unless DOCS_CF_AUTOMATION_ENABLED=true.
       DOCS_CF_AUTOMATION_ENABLED: ${DOCS_CF_AUTOMATION_ENABLED:-false}
       DOCS_CF_DRY_RUN: ${DOCS_CF_DRY_RUN:-false}
-      DOCS_CF_API_TOKEN: ${DOCS_CF_API_TOKEN:-}
+      # Tokens are compose secrets (files in deploy/docs/secrets/, owner uid 10003, chmod 400; empty file = not used), never
+      # environment variables, so they do not show in `docker inspect`. See docs/docs-setup-guide.md.
+      DOCS_CF_API_TOKEN_FILE: /run/secrets/docs_cf_api_token
       DOCS_CF_ACCOUNT_ID: ${DOCS_CF_ACCOUNT_ID:-}
       DOCS_CF_ZONE_ID: ${DOCS_CF_ZONE_ID:-}
       DOCS_CF_TUNNEL_ID: ${DOCS_CF_TUNNEL_ID:-}
       DOCS_CF_ZONE_NAME: ${DOCS_CF_ZONE_NAME:-}
       DOCS_CF_RESERVED_LABELS: ${DOCS_CF_RESERVED_LABELS:-}
-      # GitHub Pages publishing: needs only outbound HTTPS to api.github.com. Off unless DOCS_GH_ENABLED=true. The token stays in .env.
+      # GitHub Pages publishing: needs only outbound HTTPS to api.github.com. Off unless DOCS_GH_ENABLED=true. The token is a secret file.
       # The container file system is read-only: the stored portfolio copy and the dry-run folder are written under /data.
       DOCS_GH_ENABLED: ${DOCS_GH_ENABLED:-false}
       DOCS_GH_REPO: ${DOCS_GH_REPO:-}
       DOCS_GH_BRANCH: ${DOCS_GH_BRANCH:-gh-pages}
-      DOCS_GH_TOKEN: ${DOCS_GH_TOKEN:-}
+      DOCS_GH_TOKEN_FILE: /run/secrets/docs_gh_token
       DOCS_GH_SITE_URL: ${DOCS_GH_SITE_URL:-}
       DOCS_GH_DRY_RUN: ${DOCS_GH_DRY_RUN:-false}
       DOCS_GH_API_URL: ${DOCS_GH_API_URL:-https://api.github.com}
       JAVA_TOOL_OPTIONS: ${DOCS_INTERNAL_JAVA_OPTS:--Xmx256m -XX:+UseSerialGC -Xss512k}
+    secrets: [docs_cf_api_token, docs_gh_token]
     volumes:
       - ${DOCS_DATA:-./data}/internal:/data   # docs.db, blobs/, backups/  (include DOCS_DATA in the Proxmox backup)
       - docs-snapshot:/snapshot
@@ -121,9 +124,10 @@ services:
     image: cloudflare/cloudflared:2026.10.6
     container_name: docs-cloudflared
     restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: "${TUNNEL_TOKEN:?set TUNNEL_TOKEN (the docs tunnel's token) in deploy/docs/.env}"
+    # The tunnel token is read from a file (cloudflared --token-file), never from the environment.
+    # deploy/docs/secrets/tunnel_token: owner uid 65532 (the image's nonroot user), chmod 400.
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    secrets: [tunnel_token]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -138,3 +142,12 @@ volumes:
 networks:
   backend: {}
   edge: {}
+
+# File-based compose secrets: each is bind-mounted read-only at /run/secrets/<name> in the services that list it.
+secrets:
+  tunnel_token:
+    file: ${DOCS_SECRETS_DIR:-./secrets}/tunnel_token
+  docs_cf_api_token:
+    file: ${DOCS_SECRETS_DIR:-./secrets}/docs_cf_api_token
+  docs_gh_token:
+    file: ${DOCS_SECRETS_DIR:-./secrets}/docs_gh_token

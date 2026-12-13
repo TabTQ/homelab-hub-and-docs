@@ -29,7 +29,9 @@ services:
       HUB_MEMBER_PORT: ${HUB_MEMBER_PORT:-0}
       HUB_BUDGET_ZONE: ${HUB_BUDGET_ZONE:-Asia/Kolkata}
       PROXMOX_API_URL: ${PROXMOX_API_URL:-}
-      PROXMOX_API_TOKEN: ${PROXMOX_API_TOKEN:-}
+      # The token is a compose secret (a file), not an environment variable, so it never shows in `docker inspect`.
+      # Put it in deploy/secrets/proxmox_api_token (owner uid 10001, chmod 400; an empty file = Proxmox not used). README, Deploy.
+      PROXMOX_API_TOKEN_FILE: /run/secrets/proxmox_api_token
       PROXMOX_TLS_MODE: ${PROXMOX_TLS_MODE:-pinned}
       PROXMOX_TLS_FINGERPRINT: ${PROXMOX_TLS_FINGERPRINT:-}
       # Terminal page: off unless HUB_TERMINAL_ENABLED=true (see README, Terminal setup). The key lives in the data volume (ssh/).
@@ -41,6 +43,7 @@ services:
       HUB_DOCKER_ENABLED: ${HUB_DOCKER_ENABLED:-false}
       # Explicit heap: the Pi kernel has no memory cgroup, so container limits and percentage-based JVM sizing do nothing.
       JAVA_TOOL_OPTIONS: ${HUB_INTERNAL_JAVA_OPTS:--Xmx256m -XX:+UseSerialGC -Xss512k}
+    secrets: [proxmox_api_token]
     volumes:
       - ${HUB_DATA:-./data}/hub:/data          # hub.db, config/dashboard.yaml, secrets.env, images/, backups/
     read_only: true
@@ -55,3 +58,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+
+secrets:
+  proxmox_api_token:
+    file: ${HUB_SECRETS_DIR:-./secrets}/proxmox_api_token

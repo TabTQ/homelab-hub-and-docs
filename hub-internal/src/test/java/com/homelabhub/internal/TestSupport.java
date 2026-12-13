@@ -18,6 +18,17 @@ public final class TestSupport {
         }
     }
 
+    /** Writes a secrets.env the way the deploy docs say (mode 600): SecretStore refuses a file others can read. */
+    public static Path writeSecrets(Path file, String content) {
+        try {
+            Files.writeString(file, content);
+            Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            return file;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public static void useTempDatabase(DynamicPropertyRegistry r, Path dir) {
         r.add("HUB_DATA_DIR", dir::toString);
         r.add("hub.config.poll-millis", () -> 1000);
