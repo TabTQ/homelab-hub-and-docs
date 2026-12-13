@@ -44,6 +44,10 @@ hub:
   legacy:
     enabled: true
     block-cross-site: true
+    # Callers of /wake, /toggle and /node need the key LEGACY_API_KEY from secrets.env (header "Authorization: Bearer <key>")
+    # OR an address in this list (comma separated addresses or CIDR ranges, for callers that cannot send a header).
+    # With neither set, only private/Tailscale addresses get in and a warning is logged at startup.
+    allowed-networks: ${HUB_LEGACY_ALLOWED_NETWORKS:}
   auth:
     # all = the whole dashboard needs the password (default, decision D7 revised / D12)
     # edit = only /api/admin/** needs it, none = no login at all

@@ -2,6 +2,8 @@ package com.homelabhub.internal.legacy;
 
 import com.homelabhub.internal.audit.AuditLog;
 import com.homelabhub.internal.audit.AuditLog.Result;
+import com.homelabhub.internal.config.ConfigStore;
+import com.homelabhub.internal.config.DashboardConfig;
 import com.homelabhub.internal.legacy.LegacyModels.*;
 import com.homelabhub.internal.proxmox.GuestStatus;
 import com.homelabhub.internal.proxmox.GuestType;
@@ -21,13 +23,20 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * The wol-server API, unchanged (plan 9.5, decision D15): same paths, methods, parameters and JSON shapes.
- * No login and no confirmation here, by decision. Guarded by CrossSiteGuardFilter, InFlightGuard and AuditLog.
+ * No login and no confirmation here, by decision. Guarded by LegacyAccessFilter (key or allowed network, suggestion 1),
+ * CrossSiteGuardFilter, InFlightGuard and AuditLog.
  *
  * Deliberate differences from wol-server (all verified against recorded responses, see contract/legacy-fixtures):
  *  - unknown paths answer 404 instead of a generic 500;
  *  - a POST /toggle body accepts "lxc" as well as "LXC" (wol-server only accepted the upper-case form);
  *  - an unreadable body or a node name that is not a host name answers 400 instead of a generic 500;
  *  - a second command for the same target while one is running answers 409.
+ *
+ * Deliberate differences since suggestion 1 (security, not compatibility):
+ *  - GET /node/{node}/shutdown and /reboot answer 405: a link, a prefetch or an image tag must not power off a host;
+ *  - /toggle only touches guests declared as proxmox-guest actions in dashboard.yaml (403 otherwise), and stops a running
+ *    guest with a clean shutdown instead of a hard stop;
+ *  - error details no longer carry Proxmox's own response body, and unexpected errors say only that they happened.
  */
 @RestController
 @ConditionalOnProperty(prefix = "hub.legacy", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -39,12 +48,14 @@ class LegacyController {
     private final ProxmoxClient proxmox;
     private final AuditLog audit;
     private final InFlightGuard inFlight;
+    private final ConfigStore config;
 
-    LegacyController(WakeOnLanSender wol, ProxmoxClient proxmox, AuditLog audit, InFlightGuard inFlight) {
+    LegacyController(WakeOnLanSender wol, ProxmoxClient proxmox, AuditLog audit, InFlightGuard inFlight, ConfigStore config) {
         this.wol = wol;
         this.proxmox = proxmox;
         this.audit = audit;
         this.inFlight = inFlight;
+        this.config = config;
     }
 
     // ---------------------------------------------------------------- Wake-on-LAN
@@ -105,6 +116,11 @@ class LegacyController {
 
     private ResponseEntity<ToggleResponse> toggle(String node, GuestType type, int id, HttpServletRequest req) {
         String label = type.apiName().toUpperCase(Locale.ROOT) + id + " on node " + node;
+        if (!declared(node, type, id)) {
+            audit(req, "toggle", label, Result.denied, "not declared in dashboard.yaml");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ToggleResponse.failure("Forbidden", "Failed to toggle " + label,
+                    "Only guests declared as proxmox-guest actions in dashboard.yaml can be toggled"));
+        }
         try (InFlightGuard.Handle lock = inFlight.tryAcquire("guest:" + node + ":" + type + ":" + id)) {
             if (lock == null) {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(ToggleResponse.failure("Operation in progress",
@@ -116,33 +132,60 @@ class LegacyController {
                     throw new ProxmoxException(ProxmoxException.Kind.INVALID_STATE, "Cannot toggle " + type.apiName().toUpperCase(Locale.ROOT) + id
                             + " on node " + node + ": current status is '" + before.apiStatus() + "'. Can only toggle when 'running' or 'stopped'");
                 }
-                String action = before.toggleAction();
+                // A clean shutdown, never Proxmox's hard stop (suggestion 1): an open route must not be able to cut power to a guest.
+                String action = before == GuestStatus.RUNNING ? "shutdown" : "start";
                 proxmox.guestAction(node, type, id, action);
                 GuestStatus predicted = action.equals("start") ? GuestStatus.RUNNING : GuestStatus.STOPPED;
-                // "stoped" is wol-server's real wording (action + "ed"). Kept so the message is byte-identical.
-                String message = type.apiName().toUpperCase(Locale.ROOT) + id + " on node " + node + " " + action + "ed successfully";
+                String message = type.apiName().toUpperCase(Locale.ROOT) + id + " on node " + node
+                        + (action.equals("start") ? " started successfully" : " shut down successfully");
                 audit(req, "toggle-" + action, label, Result.ok, null);
                 return ResponseEntity.ok(ToggleResponse.ok(message, node, type, id, action, before, predicted));
             } catch (IllegalArgumentException e) {
                 throw e; // e.g. a node name that is not a host name: 400 via the advice
-            } catch (Exception e) {
+            } catch (ProxmoxException e) {
                 audit(req, "toggle", label, Result.failed, e.getMessage());
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                         .body(ToggleResponse.failure("Operation failed", "Failed to toggle " + label, e.getMessage()));
+            } catch (Exception e) {
+                audit(req, "toggle", label, Result.failed, e.getMessage());
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(ToggleResponse.failure("Operation failed", "Failed to toggle " + label, "An unexpected error occurred"));
             }
         }
     }
 
+    /** Suggestion 1: the same guests the dashboard's own buttons may touch, nothing else the Proxmox token can reach. */
+    private boolean declared(String node, GuestType type, int id) {
+        DashboardConfig c = config.state().config();
+        if (c == null || c.actions() == null) {
+            return false;
+        }
+        for (DashboardConfig.ActionSpec a : c.actions()) {
+            if (a instanceof DashboardConfig.GuestAction g && g.vmid() == id && g.node().equals(node)
+                    && g.kind().equalsIgnoreCase(type.apiName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- Node power
 
-    @RequestMapping(value = "/node/{node}/shutdown", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/node/{node}/shutdown")
     ResponseEntity<NodeResponse> shutdown(@PathVariable String node, HttpServletRequest req) {
         return nodeCommand(node, "shutdown", "Shutdown", req);
     }
 
-    @RequestMapping(value = "/node/{node}/reboot", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/node/{node}/reboot")
     ResponseEntity<NodeResponse> reboot(@PathVariable String node, HttpServletRequest req) {
         return nodeCommand(node, "reboot", "Reboot", req);
+    }
+
+    /** Suggestion 1: a GET must never power off a host (a link, a browser prefetch, an image tag). */
+    @GetMapping({"/node/{node}/shutdown", "/node/{node}/reboot"})
+    ResponseEntity<ErrorResponse> nodeCommandByGet(@PathVariable String node) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).header("Allow", "POST")
+                .body(new ErrorResponse("Method Not Allowed", "Use POST for node power commands", null));
     }
 
     private ResponseEntity<NodeResponse> nodeCommand(String node, String command, String noun, HttpServletRequest req) {
@@ -157,14 +200,14 @@ class LegacyController {
                 return ResponseEntity.ok(new NodeResponse(true, noun + " command sent to node " + node, node, null, null));
             } catch (ProxmoxException e) {
                 audit(req, "node-" + command, node, Result.failed, e.getMessage());
-                HttpStatus status = e.getMessage().contains("permissions") ? HttpStatus.FORBIDDEN : HttpStatus.INTERNAL_SERVER_ERROR;
+                HttpStatus status = e.kind() == ProxmoxException.Kind.UNAUTHORIZED ? HttpStatus.FORBIDDEN : HttpStatus.INTERNAL_SERVER_ERROR;
                 return ResponseEntity.status(status).body(new NodeResponse(false, "Proxmox API Error", node, e.getMessage(), null));
             } catch (IllegalArgumentException e) {
                 throw e;
             } catch (Exception e) {
                 audit(req, "node-" + command, node, Result.failed, e.getMessage());
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                        .body(new NodeResponse(false, "Internal Server Error", node, "An unexpected error occurred", e.getMessage()));
+                        .body(new NodeResponse(false, "Internal Server Error", node, "An unexpected error occurred", null));
             }
         }
     }

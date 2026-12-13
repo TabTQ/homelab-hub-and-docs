@@ -68,7 +68,7 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
 - Wake-on-LAN (magic packet), Proxmox host shutdown and reboot, Proxmox LXC/VM start and stop.
 - Every action is a two-step flow: *prepare* shows what will happen, *confirm* executes it. Destructive ones need the target's name typed.
 - Proxmox tasks are followed to the end (the UI shows the real result, not just "sent"). Every attempt is written to an audit log.
-- The **legacy wol-server URLs** (`/wake/...`, `/toggle/...`, `/node/...`) still work with the same response shapes, so other tools that call them keep working.
+- The **legacy wol-server URLs** (`/wake/...`, `/toggle/...`, `/node/...`) still work with the same response shapes, so other tools that call them keep working. They now need the key `LEGACY_API_KEY` or an allowed address, node commands are `POST` only, and `/toggle` only touches guests declared in `dashboard.yaml` (see *Security*).
 
 **Config editor**
 - `dashboard.yaml` is edited in the browser (CodeMirror), validated on the server with line-numbered messages, shown as a diff before saving, and kept in a 50-version history with restore.
@@ -474,9 +474,11 @@ dockerHosts:
 | Variable | Purpose |
 |---|---|
 | `HUB_PASSWORD_HASH` | bcrypt hash of the dashboard password (`hash-password` command). Double every `$` for compose. |
-| `HUB_AUTH_MODE` | `all` (default: whole dashboard needs the password), `edit` (only editors), `none` |
+| `HUB_AUTH_MODE` | `all` (default: whole dashboard needs the password), `edit` (viewing is open; every change, every `/api/actions/**` call and `/api/admin/**` need the login), `none` (no login: the dashboard is view-only, the config cannot be saved or restored, and a warning is logged at every start) |
 | `HUB_ALLOWED_HOSTS` | extra host names the dashboard answers to (IP addresses and `localhost` always work) |
-| `HUB_SECURE_COOKIES` | `true` marks the session and CSRF cookies `Secure`. Only when every way of opening the dashboard is https (see *Install on a phone*); default `false` |
+| `HUB_SECURE_COOKIES` | `true` marks the session and CSRF cookies `Secure`, renames the session cookie to `__Host-HUBSESSION` (everyone signs in once more after the switch) and sends `Strict-Transport-Security`. Only when every way of opening the dashboard is https (see *Install on a phone*); default `false` |
+| `HUB_TRUSTED_PROXIES` | addresses or CIDR ranges of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` are believed (for the login limiter, the audit log and https detection). Empty (default) = no proxy is trusted and the TCP peer is the client. `tailscale serve` on the Pi: `127.0.0.1,::1` |
+| `HUB_LEGACY_ALLOWED_NETWORKS` | addresses or CIDR ranges allowed to call the legacy `/wake`, `/toggle` and `/node` routes without the key (for callers that cannot send a header), e.g. `192.0.2.20/32`. See *Legacy routes* below |
 | `HUB_BUDGET_ZONE` | time zone for "today" on the Budget page (settlement dates, "This month" export); default `Asia/Kolkata` |
 | `HUB_PORT` / `HUB_PUBLIC_PORT` | 3010 / 3011 |
 | `HUB_DATA` | host folder for the data volume |
@@ -501,8 +503,8 @@ side cannot reach the privileged side, and that a mistake in the browser cannot 
 | Area | Controls |
 |---|---|
 | **Public surface** | Separate container with no DB driver, no Proxmox client, no Spring Security (enforced at build time). Reads a sanitised snapshot only, size-capped, keeps its last good copy. Public bundle is checked for leaked admin code. Non-root user, read-only root filesystem, all capabilities dropped, `no-new-privileges`. |
-| **Login** | One password, bcrypt (cost 12). Session cookie `HUBSESSION` is `HttpOnly; SameSite=Strict`. No default or generated password: with no hash set, login is impossible. Failed logins are rate limited: per client 5 failures per 15 minutes trigger an escalating lockout (30 s up to 15 min), and a global cap of 30 failures per 10 minutes. |
-| **CSRF and origin** | Cookie-to-header CSRF token on all state changes. `Host` header allowlist against DNS rebinding. |
+| **Login** | One password, bcrypt (cost 12). Session cookie `HUBSESSION` (`__Host-HUBSESSION` with `HUB_SECURE_COOKIES=true`) is `HttpOnly; SameSite=Strict`. No default or generated password: with no hash set, login is impossible. Failed logins are rate limited: per client 5 failures per 15 minutes trigger an escalating lockout (30 s up to 15 min), and a global cap of 30 failures per 10 minutes. Each attempt is counted **before** bcrypt runs and refunded on success, so parallel guesses cannot slip past the limit; at most 2 bcrypt checks run at once (a third answers `429` `busy`). Ledger members have their own limiter, so they cannot lock the admin out. `X-Forwarded-For` is only believed from `HUB_TRUSTED_PROXIES`. The Terminal and Docker password step-up use the admin limiter. |
+| **CSRF and origin** | Cookie-to-header CSRF token on all state changes. Every request other than GET/HEAD/OPTIONS must carry a same-site `Origin` (or, when a browser sends none, `Referer`); a foreign one answers `403` `bad_origin`. Clients that send neither (curl, scripts) are not affected. `Host` header allowlist against DNS rebinding. `Cross-Origin-Resource-Policy: same-origin`, and HSTS (1 year) on https. |
 | **Content security** | Strict CSP (`script-src 'self'`, no third-party origins, `frame-ancestors 'none'`, `form-action 'self'`), `nosniff`. Self-hosted fonts and icons. Links from config are checked for scheme, external links use `rel="noopener noreferrer"`, icon names cannot escape their folder. |
 | **Power actions** | Prepare/confirm with a **one-time token bound to one action and one session, valid 30 s**. Typed confirmation for destructive actions. Per-target in-flight lock (a second click answers 409). Every attempt goes to `audit_log`. Guest and node identifiers are validated before any Proxmox call. |
 | **Proxmox** | Certificate **pinning** by default, 3 s connect and 10 s request timeouts, no redirects, task IDs (UPIDs) validated, the token never appears in logs or error messages. |
@@ -510,7 +512,7 @@ side cannot reach the privileged side, and that a mistake in the browser cannot 
 | **Config parsing** | YAML parsed without object construction, aliases refused, size limits, atomic writes, `If-Match` on save. |
 | **Budget** | Everything under `/api/admin/budget`, so it needs the login in both `all` and `edit` modes and CSRF on writes (tested). Field-by-field server validation with caps (₹10,00,00,000.00 per amount, 50 people, months 2000-01..2100-12, statements up to 5 years), optimistic locking, bound SQL parameters only. The PDF file name is made by the server, never from user text; text the PDF font cannot draw is replaced, not trusted. |
 | **Portfolio writes** | In `docs-internal` now, behind the Docs login (`DOCSSESSION`, all auth modes and CSRF tested). Server-side validation of every field (slugs, enums, URLs with unsafe schemes refused), optimistic locking, transactional writes, snapshot written atomically. The hub has no portfolio routes any more (they answer 404). |
-| **Legacy routes** | Kept open on purpose (no login) so existing callers keep working, but a `Sec-Fetch-Site: cross-site` guard stops a web page in your browser from triggering them, and they share the per-target lock and audit log. |
+| **Legacy routes** | No dashboard login (existing callers keep working), but every call needs **either** the key `LEGACY_API_KEY` from `secrets.env` as `Authorization: Bearer <key>` (compared in constant time; use 32+ random characters, e.g. `openssl rand -hex 32`) **or** a source address in `HUB_LEGACY_ALLOWED_NETWORKS`. A wrong key is refused even from an allowed address. **Default when neither is set:** the routes keep working for private and Tailscale addresses only (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, link-local, `fc00::/7`) and a warning is logged at every start; a public source address is refused. Refusals answer `401`/`403` and are audited (`legacy-denied`). `/node/{node}/shutdown|reboot` only accept `POST` (`GET` answers `405`). `/toggle` only acts on guests declared as `proxmox-guest` actions in `dashboard.yaml` and shuts a running guest down cleanly (`shutdown`, not `stop`). Error bodies never echo Proxmox's response. A `Sec-Fetch-Site: cross-site` and Origin guard stops a web page in your browser from triggering them; they share the per-target lock and the audit log, which keeps the newest 50,000 rows with control characters stripped from every value. |
 | **Terminal** | Off unless `HUB_TERMINAL_ENABLED=true`; refuses to turn on without a login. Every route (and the WebSocket) is under `/api/admin`. The dashboard password is asked again for every session (**step-up**), checked with the same rate limiter as the login, and exchanged for a **one-time ticket** (30 s, bound to the login session and host) that the WebSocket presents as its first message, never in a URL. The upgrade needs the session cookie, a same-site `Origin` (cross-site WebSocket hijacking) and an allowed `Host`. Only hosts in `dashboard.yaml`; the SSH host key is **pinned** and checked before authenticating; the key file is a name inside `ssh/` (symlinks out of it refused); public-key auth only, no agent/port/X11 forwarding. The shell user `hubshell` has no sudo and its key only works from `127.0.0.1`. Idle/max-time/concurrency/message-size/output-queue limits. Sign-out closes the session. Audit keeps metadata only; tickets, passwords and terminal content are never logged. |
 | **Docker page** | Off unless `HUB_DOCKER_ENABLED=true`; refuses to turn on without a login; every route under `/api/admin` (login + CSRF). Only hosts in `dashboard.yaml`, reached over SSH with the same pinned-host-key, key-file-by-name and public-key-only rules as the Terminal. The browser only sends a host id and a container id: commands are built on the server from a fixed set of verbs, every value checked against a strict pattern **and** single-quoted; file contents and environment values travel on the SSH channel's stdin, never on a command line. Changes are prepare/confirm with a one-time token bound to the browser session (30 s), destructive ones need the name typed; the hub's own containers and `protect:` entries are refused. Audit keeps who/what/result only. The `hubdocker` user is in the `docker` group, which is **root on that host**: see *Known limitations*. |
 | **Containers** | Non-root users, dropped capabilities (`internal` keeps only `NET_RAW` for ping), `no-new-privileges`, read-only root, `/tmp` on tmpfs. |
@@ -519,7 +521,16 @@ side cannot reach the privileged side, and that a mistake in the browser cannot 
 
 ### Deployment hardening you must do
 - Publish only `hub-public` and `docs-public` (port 3011, through the `docs` tunnel on the LXC). Never route `hub-internal` or `docs-internal`.
-- Firewall: allow 3010 only from your LAN and Tailscale.
+- Firewall: allow 3010 (and `HUB_MEMBER_PORT` if set) only from your LAN and Tailscale. `hub-internal` uses host networking (Wake-on-LAN needs it), so the port is open on every interface of the Pi unless you close it. With `ufw`, for a LAN `192.0.2.0/24`:
+  ```bash
+  sudo ufw default deny incoming
+  sudo ufw allow from 192.0.2.0/24 to any port 3010 proto tcp
+  sudo ufw allow in on tailscale0 to any port 3010 proto tcp
+  sudo ufw allow from 192.0.2.0/24 to any port 22 proto tcp   # keep your own SSH
+  sudo ufw enable
+  ```
+  Note that Docker-published ports bypass `ufw`; this one is not published (host networking), so the rule applies. If you only ever use the dashboard through `tailscale serve`, set `SERVER_ADDRESS=127.0.0.1` in the `hub-internal` environment instead and the app listens on loopback only (Wake-on-LAN still works, the legacy routes are then reachable only through the proxy).
+- Set `LEGACY_API_KEY` in `secrets.env` (and give it to the callers), or list the callers in `HUB_LEGACY_ALLOWED_NETWORKS`. Callers that used `GET /node/...` must switch to `POST`.
 - Use a Proxmox API token limited to the permissions the buttons need.
 
 ## API overview
@@ -539,7 +550,7 @@ Everything under `/api` (except `/api/auth/*` and legacy routes) needs a session
 | Terminal | `GET /api/admin/terminal/config`, `POST /api/admin/terminal/sessions` (step-up, returns a ticket), `GET /api/admin/terminal/audit`, WebSocket `/api/admin/terminal/ws` |
 | Docker | `GET /api/admin/docker/config`, per host `GET .../hosts/{id}/containers`, `.../stats`, `.../networks`, `.../containers/{cid}/logs?tail=`, `.../logs/stream` (SSE), `POST .../containers/{cid}/{start\|stop\|restart\|remove\|update}/prepare`, stacks `GET/POST .../hosts/{id}/stacks`, `GET/PUT .../stacks/{name}`, `GET .../stacks/{name}/versions`, `POST .../stacks/{name}/{deploy\|pull\|stop\|down\|delete}/prepare[?volumes=true]`, `POST .../hosts/{id}/run/prepare`, then `POST /api/admin/docker/confirm` `{token, typed}`; `GET .../jobs/{id}`, `GET .../jobs`, `GET .../audit` |
 | Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`, `GET .../export.csv?from&to` (one row per entry, one share column per person, formula-safe). All amounts are integer paise. |
-| Legacy (open) | `GET /wake/mac/{mac}`, `POST /wake`, `GET/POST /toggle...`, `GET /node/{node}/shutdown`, `GET /node/{node}/reboot` |
+| Legacy (key or allowed address, no login) | `GET /wake/mac/{mac}`, `POST /wake`, `GET/POST /toggle...`, `POST /node/{node}/shutdown`, `POST /node/{node}/reboot` |
 | Public (`hub-public`, on the Docs LXC) | `GET /api/public/portfolio`, `GET /api/public/health` |
 
 ## Repository layout
@@ -787,7 +798,7 @@ starting `docs-internal` while both public sites keep answering; in the browser,
   updated but were not re-run, and the portfolio flows in `docs.e2e.mjs` still assume the single-page layout in places.
   Run `scripts/e2e.sh` and fix what it reports before relying on them.
 
-- **Legacy routes are open by design** (no login), so anyone on your LAN can call `/toggle/...`. Cross-site requests from a browser are refused, and every call is audited and locked per target.
+- **Legacy routes have no login.** Without `LEGACY_API_KEY` or `HUB_LEGACY_ALLOWED_NETWORKS` anyone on a private network that reaches port 3010 can call them (a warning says so at startup). Cross-site requests from a browser are refused, `/toggle` only reaches declared guests, and every call is audited and locked per target.
 - Over plain HTTP on the LAN the session cookie cannot be `Secure`. Serving the dashboard through Tailscale HTTPS (`tailscale serve`) and setting `HUB_SECURE_COOKIES=true` fixes that (see *Install on a phone*).
 - The login lockout includes a global cap: someone on the LAN can lock you out for up to 10 minutes by failing logins.
 - No request rate limit on power routes beyond the per-target lock.
