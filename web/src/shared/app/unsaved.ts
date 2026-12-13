@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 // One registry of "this page has unsaved changes". useHashRoute asks it before an in-app route change; the browser asks
 // through beforeunload before a reload, a closed tab or a link to another site.
@@ -24,10 +24,12 @@ export function confirmLeave(ask: (m: string) => boolean = (m) => window.confirm
 /**
  * Warns before unsaved edits are lost: on reload, closing the tab, leaving the site, and on an in-app route change
  * (through useHashRoute). `dirty` may change on every keystroke; the listener is registered once.
+ * Returns `release()`: call it right before navigating away on purpose (after a save, or after the person already
+ * confirmed a discard), so the guard does not ask a second time before React has re-rendered.
  */
-export function useUnsavedGuard(dirty: boolean, message: string = DEFAULT_MESSAGE): void {
+export function useUnsavedGuard(dirty: boolean, message: string = DEFAULT_MESSAGE): () => void {
   const state = useRef({ dirty, message });
-  useEffect(() => {
+  useLayoutEffect(() => {
     state.current = { dirty, message };
   });
   useEffect(() => {
@@ -43,5 +45,8 @@ export function useUnsavedGuard(dirty: boolean, message: string = DEFAULT_MESSAG
       guards.delete(key);
       window.removeEventListener("beforeunload", onUnload);
     };
+  }, []);
+  return useCallback(() => {
+    state.current = { ...state.current, dirty: false };
   }, []);
 }

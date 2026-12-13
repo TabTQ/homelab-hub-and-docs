@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Dialog } from "../shared/components/Dialog";
 import { api } from "../shared/api";
 import { A, loadPage } from "./docsApi";
 import { descendants, parentChoices, siblings, type TreeItem } from "./treeModel";
 import type { Pending } from "./App";
 
-/** A dialog on desktop, a bottom sheet on a phone (mockups tab 7). Esc and the backdrop close it. */
+/** A dialog on desktop, a bottom sheet on a phone (mockups tab 7). Esc and the backdrop close it (the top one only). */
 export function Sheet({
   title,
   onClose,
@@ -16,27 +17,21 @@ export function Sheet({
   children: ReactNode;
   wide?: boolean;
 }) {
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
+  const id = useId();
   return (
-    <div
-      className="overlay dx-sheet"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      title={title}
+      labelledBy={id}
+      onClose={onClose}
+      variant="sheet"
+      className="dx-sheet"
+      panelClassName={`dialog${wide ? " dx-wide" : ""}`}
     >
-      <div className={`dialog${wide ? " dx-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal">
-          <h2>{title}</h2>
-          {children}
-        </div>
+      <div className="modal">
+        <h2 id={id}>{title}</h2>
+        {children}
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -190,8 +185,10 @@ export function NewPageDialog({
           />
         </div>
         <div className="field">
-          <label>Kind</label>
-          <div className="dx-seg" role="radiogroup">
+          <span className="lbl" id="dx-new-kind">
+            Kind
+          </span>
+          <div className="dx-seg" role="radiogroup" aria-labelledby="dx-new-kind">
             <button type="button" role="radio" aria-checked={kind === "rich"} onClick={() => setKind("rich")}>
               Rich page
             </button>

@@ -132,13 +132,13 @@ export function Tree({
       const isOpen = filtering || !collapsed.has(n.id);
       const dropCls = over?.id === n.id ? ` drop-${over.zone}` : "";
       return (
-        <li
-          key={n.id}
-          role="treeitem"
-          aria-expanded={n.children.length ? isOpen : undefined}
-          aria-selected={n.id === currentId}
-        >
+        <li key={n.id} role="none">
+          {/* The focusable row is the treeitem; it owns its child group (aria-owns), as the ARIA tree pattern allows. */}
           <div
+            role="treeitem"
+            aria-expanded={n.children.length ? isOpen : undefined}
+            aria-selected={n.id === currentId}
+            aria-owns={n.children.length > 0 && isOpen ? `dx-g-${n.id}` : undefined}
             className={`dx-node${n.id === currentId ? " on" : ""}${drag === n.id ? " ghost" : ""}${dropCls}`}
             data-id={n.id}
             tabIndex={n.id === (focusId ?? order[0]) ? 0 : -1}
@@ -234,10 +234,39 @@ export function Tree({
               ⋯
             </button>
           </div>
-          {n.children.length > 0 && isOpen && <ul role="group">{render(n.children)}</ul>}
+          {n.children.length > 0 && isOpen && (
+            <ul role="group" id={`dx-g-${n.id}`}>
+              {render(n.children)}
+            </ul>
+          )}
         </li>
       );
     });
+
+  // The context menu: focus goes to its first item; arrows move, Escape closes and returns to the page row.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuFor = menu?.item.id ?? null;
+  useEffect(() => {
+    if (menuFor !== null) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [menuFor]);
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const list = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = menu?.item.id;
+      setMenu(null);
+      if (id != null) focus(id);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = (at + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length;
+      list[next]?.focus();
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      list[e.key === "Home" ? 0 : list.length - 1]?.focus();
+    }
+  };
 
   const act = (a: TreeAction) => {
     const m = menu;
@@ -276,10 +305,14 @@ export function Tree({
       )}
       {menu && (
         <div
+          ref={menuRef}
           className="dx-ctx"
           role="menu"
+          tabIndex={-1}
+          aria-label={`Actions for ${menu.item.title}`}
           style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 320) }}
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={onMenuKey}
         >
           <button role="menuitem" onClick={() => act("newChild")}>
             Add child page

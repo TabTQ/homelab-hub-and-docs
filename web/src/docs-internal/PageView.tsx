@@ -9,6 +9,7 @@ import { internalContext } from "./internalRender";
 import { PublishDialog } from "./PublishDialog";
 import type { TreeItem } from "./treeModel";
 import { WebappPage } from "./WebappPage";
+import { useLatest } from "../shared/app/useLatest";
 
 /** Reading a page (mockups tab 1): the draft, with a banner when it differs from what the public sees. */
 export function PageView({
@@ -37,9 +38,10 @@ export function PageView({
         if (e.status === 404) setMissing(true);
         else fail(e);
       });
+  const reloadRef = useLatest(reload);
   useEffect(() => {
-    reload();
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+    reloadRef.current();
+  }, [id, reloadRef]);
 
   // How many blocks the draft changed since the live version (the banner's "3 changes").
   useEffect(() => {

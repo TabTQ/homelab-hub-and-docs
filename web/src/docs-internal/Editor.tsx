@@ -6,7 +6,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState, type Editor as TipTap } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, upload } from "../shared/api";
 import { useToast } from "../shared/components/Toast";
 import { safeHref } from "../shared/docs/safe";
@@ -18,6 +18,8 @@ import { Attachment, Callout, EditorEnv, Image, Mermaid, PageLink, WebappEmbed }
 import { mermaidError, renderMermaid } from "./mermaidRender";
 import { filterSlash, type SlashId, type SlashItem } from "./slash";
 import type { TreeItem } from "./treeModel";
+import { useUnsavedGuard } from "../shared/app/unsaved";
+import { useLatest } from "../shared/app/useLatest";
 
 const lowlight = createLowlight(common);
 const LOCAL_KEY = (id: number) => `docs-draft-${id}`;
@@ -122,8 +124,6 @@ export default function Editor({
   const fileInput = useRef<HTMLInputElement>(null);
   const slashRef = useRef<{ s: SlashState | null; items: SlashItem[]; sel: number }>({ s: null, items: [], sel: 0 });
   const runSlashRef = useRef<(id: SlashId) => void>(() => {});
-  const dirtyRef = useRef(false);
-  dirtyRef.current = dirty;
 
   const uploadFiles = useCallback(
     async (files: File[], ed: TipTap | null, pos?: number) => {
@@ -218,9 +218,12 @@ export default function Editor({
     onUpdate: () => setDirty(true),
   });
   const editorRef = useRef<TipTap | null>(null);
-  editorRef.current = editor;
+  useLayoutEffect(() => {
+    editorRef.current = editor;
+  });
 
   // Load the page, and offer a newer local copy if one was left behind (closed tab, lost connection).
+  const failRef = useLatest(fail);
   useEffect(() => {
     loadPage(id)
       .then((p) => {
@@ -242,8 +245,8 @@ export default function Editor({
           setLocal(l);
         else writeLocal(id, null);
       })
-      .catch(fail);
-  }, [id, editor]); // eslint-disable-line react-hooks/exhaustive-deps
+      .catch((e) => failRef.current(e));
+  }, [id, editor, failRef]);
 
   // Local autosave every few seconds while there are unsaved changes.
   useEffect(() => {
@@ -261,16 +264,11 @@ export default function Editor({
     return () => clearTimeout(t);
   }, [dirty, title, page, editor, id]);
 
-  useEffect(() => {
-    const h = (e: BeforeUnloadEvent) => {
-      if (dirtyRef.current) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, []);
+  // Reload, closing the tab and in-app navigation ask first while there are unsaved changes (a local copy is kept too).
+  const releaseGuard = useUnsavedGuard(
+    dirty,
+    "The page has unsaved changes. Leave without saving? (A local copy is kept.)",
+  );
 
   // The "/" menu: open while the text before the cursor ends with "/word" at the start of a word.
   useEffect(() => {
@@ -405,6 +403,7 @@ export default function Editor({
       writeLocal(id, null);
       setLocal(null);
       onChanged();
+      releaseGuard();
       opts.then?.();
     } catch (e: any) {
       if (e?.status === 409) setConflict(true);
@@ -428,6 +427,7 @@ export default function Editor({
   const cancel = () => {
     if (dirty && !window.confirm("Discard the unsaved changes? (A local copy is kept until you save.)")) return;
     setDirty(false);
+    releaseGuard();
     go(`#/p/${id}`);
   };
 

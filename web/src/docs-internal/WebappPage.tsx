@@ -5,6 +5,7 @@ import { textOf } from "../shared/docs/safe";
 import type { PMNode, WebappSettings } from "../shared/docs/types";
 import { A, when, type BundleView, type DocsConfig, type PageDetail } from "./docsApi";
 import { EmbedPreview } from "./internalRender";
+import { useLatest } from "../shared/app/useLatest";
 
 /** Plain text (one paragraph per line) ↔ the intro document shown above a framed app. */
 export function introToText(doc: PMNode | null | undefined): string {
@@ -48,9 +49,10 @@ export function WebappPage({
   const file = useRef<HTMLInputElement>(null);
 
   const loadBundles = () => api<BundleView[]>(`${A}/pages/${page.id}/bundles`).then(setBundles).catch(fail);
+  const loadRef = useLatest(loadBundles);
   useEffect(() => {
-    loadBundles();
-  }, [page.id, page.version]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadRef.current();
+  }, [page.id, page.version, loadRef]);
 
   const set = (s: Partial<WebappSettings>) => {
     setSettings({ ...settings, ...s });
@@ -144,7 +146,9 @@ export function WebappPage({
                     <th>Bundle</th>
                     <th>Uploaded</th>
                     <th>Size</th>
-                    <th />
+                    <th>
+                      <span className="sr">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -191,8 +195,10 @@ export function WebappPage({
         <section className="dx-card">
           <h4>Display</h4>
           <div className="field">
-            <label>Mode</label>
-            <div className="dx-seg">
+            <span className="lbl" id="dx-wa-mode">
+              Mode
+            </span>
+            <div className="dx-seg" role="group" aria-labelledby="dx-wa-mode">
               <button aria-pressed={settings.display === "full"} onClick={() => set({ display: "full" })}>
                 Full page
               </button>
@@ -221,8 +227,10 @@ export function WebappPage({
             </div>
           )}
           <div className="field">
-            <label>Height</label>
-            <div className="dx-seg">
+            <span className="lbl" id="dx-wa-height">
+              Height
+            </span>
+            <div className="dx-seg" role="group" aria-labelledby="dx-wa-height">
               {(["fixed", "auto", "viewport"] as const).map((m) => (
                 <button
                   key={m}

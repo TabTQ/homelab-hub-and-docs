@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../shared/api";
 import { useToast } from "../shared/components/Toast";
 import { A, go, when } from "./docsApi";
+import { useLatest } from "../shared/app/useLatest";
 
 interface TrashItem {
   id: number;
@@ -18,9 +19,10 @@ export function Trash({ onChanged, fail }: { onChanged: () => void; fail: (e: an
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const toast = useToast();
   const load = () => api<TrashItem[]>(`${A}/trash`).then(setItems).catch(fail);
+  const loadRef = useLatest(load);
   useEffect(() => {
-    load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    loadRef.current();
+  }, [loadRef]);
   const restore = (t: TrashItem) =>
     api(`${A}/trash/${t.id}/restore`, { method: "POST" })
       .then(() => {
@@ -49,7 +51,9 @@ export function Trash({ onChanged, fail }: { onChanged: () => void; fail: (e: an
               <th>Page</th>
               <th>Deleted</th>
               <th>Removed for good</th>
-              <th />
+              <th>
+                <span className="sr">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
