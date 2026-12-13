@@ -457,7 +457,7 @@ describe("formatYaml", () => {
     expect(parse(out)).toEqual(parse(MIXED));
   });
   it("has no flow collections except empty ones", () => {
-    expect(out.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/#.*$/gm, "")).not.toMatch(/[{\[][^}\]\n]/);
+    expect(out.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/#.*$/gm, "")).not.toMatch(/[{[][^}\]\n]/);
     expect(out).toContain("dockerHosts: []");
     expect(out).toContain("empty: {}");
   });

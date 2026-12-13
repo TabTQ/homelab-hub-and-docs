@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../../shared/api";
+import { Dialog } from "../../shared/components/Dialog";
+import { useToast } from "../../shared/components/Toast";
+import { parseEvent } from "../hooks";
 import { shortTime, splitLogLine } from "./format";
 import type { Container, DockerHost } from "./types";
 
@@ -18,6 +21,7 @@ export function LogsDrawer({
   onClose: () => void;
   onUnauthorized: () => void;
 }) {
+  const toast = useToast();
   const [tail, setTail] = useState(200);
   const [lines, setLines] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -52,14 +56,17 @@ export function LogsDrawer({
     setFollowNote(null);
     const es = new EventSource(`${base}/logs/stream`);
     es.addEventListener("lines", (ev) => {
-      const add = JSON.parse((ev as MessageEvent).data) as string[];
+      const add = parseEvent<string[]>((ev as MessageEvent).data);
+      if (!Array.isArray(add)) return; // a garbled event is skipped, the stream goes on
       setLines((l) => {
         const next = l.concat(add);
         return next.length > MAX_BUFFER ? next.slice(next.length - MAX_BUFFER) : next;
       });
     });
     es.addEventListener("failed", (ev) => {
-      setFollowNote(JSON.parse((ev as MessageEvent).data).message);
+      setFollowNote(
+        parseEvent<{ message?: string }>((ev as MessageEvent).data)?.message ?? "Following the logs failed.",
+      );
       setFollow(false);
       es.close();
     });
@@ -78,13 +85,6 @@ export function LogsDrawer({
   }, [follow, base]);
 
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
-  useEffect(() => {
     if (stick && box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [lines, stick, wrap, stamps]);
 
@@ -96,108 +96,114 @@ export function LogsDrawer({
 
   const copy = () => {
     const text = shown.map((p) => (stamps && p.ts ? p.ts + " " : "") + p.text).join("\n");
-    navigator.clipboard?.writeText(text).catch(() => {});
+    if (!navigator.clipboard) {
+      toast.error("This browser does not allow copying here. Select the lines and copy them instead.");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => toast.success(`Copied ${shown.length} line${shown.length === 1 ? "" : "s"}.`),
+      () => toast.error("Copying was blocked by the browser. Select the lines and copy them instead."),
+    );
   };
 
   return (
-    <div
-      className="overlay dk-drawer-wrap"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      title={`Logs of ${container.name}`}
+      onClose={onClose}
+      variant="drawer"
+      className="dk-drawer-wrap"
+      panelClassName="dk-drawer"
     >
-      <aside className="dk-drawer" role="dialog" aria-modal="true" aria-label={`Logs of ${container.name}`}>
-        <header className="dk-drawer-head">
-          <div>
-            <div className="eyebrow">{host.label} · logs</div>
-            <h2 className="mono">{container.name}</h2>
-          </div>
-          <span className="grow" />
-          <button className="btn" onClick={onClose} aria-label="Close logs">
-            Close
-          </button>
-        </header>
-        <div className="dk-logbar">
-          <div className="pillseg" role="group" aria-label="Lines">
-            {TAILS.map((t) => (
-              <button key={t} aria-pressed={tail === t} onClick={() => setTail(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <label className="dk-check">
-            <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow
-          </label>
-          <label className="dk-check">
-            <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap
-          </label>
-          <label className="dk-check">
-            <input type="checkbox" checked={stamps} onChange={(e) => setStamps(e.target.checked)} /> Time
-          </label>
-          <input
-            className="dk-search"
-            type="search"
-            placeholder="Find in logs"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Find in logs"
-          />
-          <button className="btn sm" onClick={load} disabled={loading}>
-            Reload
-          </button>
-          <button className="btn sm" onClick={copy}>
-            Copy
-          </button>
+      <header className="dk-drawer-head">
+        <div>
+          <div className="eyebrow">{host.label} · logs</div>
+          <h2 className="mono">{container.name}</h2>
         </div>
-        {error && (
-          <div className="banner bad" role="alert">
-            {error}
-          </div>
-        )}
-        {followNote && (
-          <div className="banner warn" role="status">
-            {followNote}
-          </div>
-        )}
-        <div
-          ref={box}
-          className={"dk-log" + (wrap ? " dk-wrapped" : "")}
-          aria-live="off"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
-          }}
-        >
-          {loading && lines.length === 0 ? (
-            <div className="dk-muted">Loading…</div>
-          ) : shown.length === 0 ? (
-            <div className="dk-muted">{q ? "No line matches." : "No log output."}</div>
-          ) : (
-            shown.map((p, i) => (
-              <div key={i} className="dk-line">
-                {stamps && p.ts && (
-                  <span className="dk-ts" title={p.ts}>
-                    {shortTime(p.ts)}
-                  </span>
-                )}
-                <span>{q ? highlight(p.text, q) : p.text}</span>
-              </div>
-            ))
-          )}
-        </div>
-        <div className="dk-logfoot">
-          <span>
-            {shown.length}
-            {q ? ` of ${lines.length}` : ""} lines{follow ? " · following" : ""}
-          </span>
-          {!stick && (
-            <button className="btn sm" onClick={() => setStick(true)}>
-              Jump to end
+        <span className="grow" />
+        <button className="btn" onClick={onClose} aria-label="Close logs">
+          Close
+        </button>
+      </header>
+      <div className="dk-logbar">
+        <div className="pillseg" role="group" aria-label="Lines">
+          {TAILS.map((t) => (
+            <button key={t} aria-pressed={tail === t} onClick={() => setTail(t)}>
+              {t}
             </button>
-          )}
+          ))}
         </div>
-      </aside>
-    </div>
+        <label className="dk-check">
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow
+        </label>
+        <label className="dk-check">
+          <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap
+        </label>
+        <label className="dk-check">
+          <input type="checkbox" checked={stamps} onChange={(e) => setStamps(e.target.checked)} /> Time
+        </label>
+        <input
+          className="dk-search"
+          type="search"
+          placeholder="Find in logs"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Find in logs"
+        />
+        <button className="btn sm" onClick={load} disabled={loading}>
+          Reload
+        </button>
+        <button className="btn sm" onClick={copy}>
+          Copy
+        </button>
+      </div>
+      {error && (
+        <div className="banner bad" role="alert">
+          {error}
+        </div>
+      )}
+      {followNote && (
+        <div className="banner warn" role="status">
+          {followNote}
+        </div>
+      )}
+      <div
+        ref={box}
+        className={"dk-log" + (wrap ? " dk-wrapped" : "")}
+        aria-live="off"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+        }}
+      >
+        {loading && lines.length === 0 ? (
+          <div className="dk-muted">Loading…</div>
+        ) : shown.length === 0 ? (
+          <div className="dk-muted">{q ? "No line matches." : "No log output."}</div>
+        ) : (
+          shown.map((p, i) => (
+            <div key={i} className="dk-line">
+              {stamps && p.ts && (
+                <span className="dk-ts" title={p.ts}>
+                  {shortTime(p.ts)}
+                </span>
+              )}
+              <span>{q ? highlight(p.text, q) : p.text}</span>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="dk-logfoot">
+        <span>
+          {shown.length}
+          {q ? ` of ${lines.length}` : ""} lines{follow ? " · following" : ""}
+        </span>
+        {!stick && (
+          <button className="btn sm" onClick={() => setStick(true)}>
+            Jump to end
+          </button>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

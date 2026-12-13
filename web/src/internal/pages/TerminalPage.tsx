@@ -5,7 +5,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../../shared/api";
+import { api, ApiError, tooManyMessage } from "../../shared/api";
+import { useLatest } from "../../shared/app/useLatest";
 import { Modal } from "../components/Modal";
 import { applyModifiers, KEY_ROW, keySequence } from "../terminal/keys";
 import {
@@ -113,7 +114,12 @@ export default function TerminalPage({ onUnauthorized }: { onUnauthorized: () =>
   const wsRef = useRef<WebSocket | null>(null);
   const pingRef = useRef<number | undefined>(undefined);
   const mods = useRef({ ctrl: false, alt: false });
-  mods.current = { ctrl, alt };
+  useEffect(() => {
+    mods.current = { ctrl, alt };
+  });
+  const firstFontSize = useRef(fontSize);
+  // The xterm instance is created once; it sends through the latest send() (declared below, hoisted).
+  const sendRef = useLatest(send);
 
   const loadAudit = useCallback(() => {
     api<AuditRow[]>("/api/admin/terminal/audit?limit=20")
@@ -138,7 +144,7 @@ export default function TerminalPage({ onUnauthorized }: { onUnauthorized: () =>
   useEffect(() => {
     const term = new Terminal({
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--f-mono").trim() || "monospace",
-      fontSize,
+      fontSize: firstFontSize.current,
       scrollback: 5000,
       cursorBlink: true,
       theme: themeFromTokens(),
@@ -175,7 +181,7 @@ export default function TerminalPage({ onUnauthorized }: { onUnauthorized: () =>
       const out = m.ctrl || m.alt ? applyModifiers(d, m) : d;
       if (m.ctrl) setCtrl(false);
       if (m.alt) setAlt(false);
-      send(out);
+      sendRef.current(out);
     });
     const resizeSub = term.onResize(({ cols, rows }) => {
       const ws = wsRef.current;
@@ -204,8 +210,7 @@ export default function TerminalPage({ onUnauthorized }: { onUnauthorized: () =>
       term.dispose();
       termRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sendRef]);
 
   // ---- sizing: while a session is live the page fills what is left of the VISUAL viewport, so the phone keyboard never
   // hides the cursor and the page itself does not scroll. Otherwise it flows normally (recent sessions below). ----
@@ -523,7 +528,8 @@ export default function TerminalPage({ onUnauthorized }: { onUnauthorized: () =>
       )}
 
       <div className={"term-box" + (phase === "idle" ? " term-empty" : "")}>
-        <div className="term-xterm" ref={boxRef} onClick={() => termRef.current?.focus()} />
+        {/* A tap on the padding around the terminal focuses it; keyboard users reach its input with Tab. */}
+        <div className="term-xterm" ref={boxRef} role="presentation" onClick={() => termRef.current?.focus()} />
         {/* Over the terminal, not above it: a banner in the flow would resize the terminal, and a resize counts as activity. */}
         {warnLeft !== null && phase === "connected" && (
           <div className="banner warn term-warn" role="alert">
@@ -624,7 +630,7 @@ function StepUpDialog({
         onUnauthorized();
         return;
       }
-      setError(err.body?.message ?? err.message);
+      setError(tooManyMessage(err) ?? err.body?.message ?? err.message);
     } finally {
       setBusy(false);
     }

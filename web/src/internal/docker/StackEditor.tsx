@@ -5,7 +5,9 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { yaml } from "@codemirror/lang-yaml";
 import { tags as t } from "@lezer/highlight";
-import { api, ApiError, primeCsrf } from "../../shared/api";
+import { api, ApiError } from "../../shared/api";
+import { useUnsavedGuard } from "../../shared/app/unsaved";
+import { useLatest } from "../../shared/app/useLatest";
 import { useToast } from "../../shared/components/Toast";
 import { Modal } from "../components/Modal";
 import { diffLines, hasChanges, type DiffLine } from "../../shared/diff";
@@ -49,8 +51,14 @@ function Editor({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const cb = useRef(onChange);
-  cb.current = onChange;
   useEffect(() => {
+    cb.current = onChange;
+  });
+  // The editor is created once with its first value and owns the text after that (the parent remounts it with a new
+  // key to load another text), so the first props are kept in a ref.
+  const first = useRef({ value, label, isYaml });
+  useEffect(() => {
+    const { value, label, isYaml } = first.current;
     if (!host.current) return;
     const v = new EditorView({
       parent: host.current,
@@ -86,7 +94,6 @@ function Editor({
       }),
     });
     return () => v.destroy();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return <div ref={host} className="cm-host dk-cm" />;
 }
@@ -142,33 +149,42 @@ export default function StackEditor({
     if (e.status === 401) onUnauthorized();
     setError({ message: e.message, detail: e.body?.detail });
   };
+  const failRef = useLatest(fail);
+  useUnsavedGuard(edited, "The stack has unsaved changes. Leave without saving?");
 
+  // An existing stack opened without its files: load them once.
+  const needsLoad = useRef(!isNew && loading);
+  const firstName = useRef(initial.name);
   useEffect(() => {
-    if (isNew || !loading) return;
-    api<StackFiles>(`${base}/${encodeURIComponent(initial.name)}`)
+    if (!needsLoad.current) return;
+    const ctl = new AbortController();
+    api<StackFiles>(`${base}/${encodeURIComponent(firstName.current)}`, { signal: ctl.signal })
       .then((s) => {
         setServer(s);
         setCompose(s.compose);
         setEnv(s.env);
         setGen((g) => g + 1);
       })
-      .catch(fail)
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      .catch((e) => {
+        if (!ctl.signal.aborted) failRef.current(e as ApiError);
+      })
+      .finally(() => {
+        if (!ctl.signal.aborted) setLoading(false);
+      });
+    return () => ctl.abort();
+  }, [base, failRef]);
 
   async function save(deployNow: boolean) {
     setBusy(true);
     setError(null);
     try {
-      await primeCsrf();
       const r = isNew
         ? await api<{ ok: boolean; message: string }>(base, { method: "POST", body: { name, compose, env } })
         : await api<{ ok: boolean; message: string }>(`${base}/${encodeURIComponent(name)}`, {
             method: "PUT",
             body: { compose, env },
           });
-      toast(r.message);
+      toast.success(r.message);
       setServer({ name, compose, env });
       setDialog(null);
       onSaved(name, deployNow);
@@ -304,15 +320,10 @@ export default function StackEditor({
         </div>
       )}
       <div className="pillseg dk-tabs" role="tablist" aria-label="File">
-        <button
-          role="tab"
-          aria-pressed={tab === "compose"}
-          aria-selected={tab === "compose"}
-          onClick={() => setTab("compose")}
-        >
+        <button role="tab" aria-selected={tab === "compose"} onClick={() => setTab("compose")}>
           compose.yaml
         </button>
-        <button role="tab" aria-pressed={tab === "env"} aria-selected={tab === "env"} onClick={() => setTab("env")}>
+        <button role="tab" aria-selected={tab === "env"} onClick={() => setTab("env")}>
           .env
         </button>
       </div>

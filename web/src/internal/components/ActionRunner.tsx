@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, primeCsrf } from "../../shared/api";
+import { api, ApiError } from "../../shared/api";
+import { useLatest } from "../../shared/app/useLatest";
+import { Dialog } from "../../shared/components/Dialog";
 import type { Executed, Prepared, TaskStatus } from "../../shared/types";
 import { useToast } from "../../shared/components/Toast";
 
@@ -29,33 +31,30 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
 
   const close = useCallback(() => setPhase((p) => (p.kind === "running" ? p : { kind: "idle" })), []);
 
-  const run: Run = useCallback((id) => {
-    lastId.current = id;
-    setPhase({ kind: "preparing", id });
-    primeCsrf()
-      .then(() => api<Prepared>(`/api/actions/${encodeURIComponent(id)}/prepare`, { method: "POST" }))
-      .then((prepared) => {
-        if (prepared.confirm === "none") return execute(prepared, "");
-        setPhase({ kind: "confirm", prepared, typed: "", busy: false, error: null });
-      })
-      .catch((e: ApiError) => setPhase({ kind: "error", title: "Cannot prepare this action", message: e.message }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // run() is handed to every tile through context, so it stays the same function; it calls the latest execute().
+  const executeRef = useLatest(execute);
+  const run: Run = useCallback(
+    (id) => {
+      lastId.current = id;
+      setPhase({ kind: "preparing", id });
+      api<Prepared>(`/api/actions/${encodeURIComponent(id)}/prepare`, { method: "POST" })
+        .then((prepared) => {
+          if (prepared.confirm === "none") return executeRef.current(prepared, "");
+          setPhase({ kind: "confirm", prepared, typed: "", busy: false, error: null });
+        })
+        .catch((e: ApiError) => setPhase({ kind: "error", title: "Cannot prepare this action", message: e.message }));
+    },
+    [executeRef],
+  );
 
+  // A new confirmation: focus the typed name (or the confirm button) and tick the expiry clock.
+  const token = phase.kind === "confirm" ? phase.prepared.token : "";
   useEffect(() => {
-    if (phase.kind !== "confirm") return;
+    if (!token) return;
     const t = window.setInterval(() => setNow(Date.now()), 500);
-    (phase.prepared.word ? input : confirmBtn).current?.focus();
+    (input.current ?? confirmBtn.current)?.focus();
     return () => window.clearInterval(t);
-  }, [phase.kind === "confirm" ? phase.prepared.token : ""]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [close]);
+  }, [token]);
 
   async function execute(prepared: Prepared, typed: string) {
     setPhase({ kind: "running", title: prepared.title, message: "Sending…" });
@@ -66,7 +65,7 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
       });
       if (!r.taskId) {
         setPhase({ kind: "done", title: prepared.title, ok: true, message: r.message });
-        toast(r.message);
+        toast.success(r.message);
         onDone();
         return;
       }
@@ -120,7 +119,7 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
     const expired = left <= 0;
     const okTyped = !p.word || phase.typed.trim() === p.word;
     body = (
-      <div className="modal" role="alertdialog" aria-labelledby="ar-title">
+      <div className="modal">
         <div className="eyebrow">
           {p.kind === "wake" ? "Wake-on-LAN" : p.kind === "node" ? "Proxmox host power" : "Guest control"}
         </div>
@@ -220,14 +219,21 @@ export function ActionRunner({ children, onDone }: { children: ReactNode; onDone
     <Ctx.Provider value={run}>
       {children}
       {phase.kind !== "idle" && (
-        <div
-          className="overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) close();
-          }}
+        <Dialog
+          title={
+            phase.kind === "preparing"
+              ? "Checking the action"
+              : phase.kind === "confirm"
+                ? phase.prepared.title
+                : phase.title
+          }
+          labelledBy={phase.kind === "confirm" ? "ar-title" : undefined}
+          role={phase.kind === "confirm" ? "alertdialog" : "dialog"}
+          dismissible={phase.kind !== "running"}
+          onClose={close}
         >
-          <div className="dialog">{body}</div>
-        </div>
+          {body}
+        </Dialog>
       )}
     </Ctx.Provider>
   );

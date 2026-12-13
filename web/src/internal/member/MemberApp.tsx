@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError } from "../../shared/api";
+import { api, ApiError, tooManyMessage, UNAUTHORIZED_EVENT } from "../../shared/api";
+import { useTheme } from "../../shared/app/useTheme";
 import { Crest } from "../../shared/components/Crest";
 import { useToast } from "../../shared/components/Toast";
-import { applyTheme, loadTheme, nextTheme, themeLabel, type ThemeChoice } from "../../shared/theme";
+import { themeLabel } from "../../shared/theme";
 import { Sheet } from "../budget/ui";
 import type { MemberContext } from "./context";
 import "./member.css";
@@ -14,7 +15,8 @@ const MEMBER = "/api/member";
 
 function errorText(e: unknown, fallback: string): string {
   const er = e as ApiError;
-  if (er?.status === 429) return `Too many attempts. Try again in ${er.body?.retryAfterSeconds ?? "a few"} seconds.`;
+  const many = tooManyMessage(e);
+  if (many) return many;
   return er?.message && er.status !== 401 && er.status !== 400 ? er.message : fallback;
 }
 
@@ -40,7 +42,11 @@ function MemberLogin({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setErr("");
     try {
-      await api(`${MEMBER}/login`, { method: "POST", body: { name: name.trim(), password: pw } });
+      await api(`${MEMBER}/login`, {
+        method: "POST",
+        body: { name: name.trim(), password: pw },
+        authEvent: false,
+      });
       if (location.hash.startsWith("#/member")) location.hash = "#/budget";
       onDone();
     } catch (x) {
@@ -148,7 +154,7 @@ function usePasswordForm(forced: boolean, onDone: () => void) {
     setBusy(true);
     setErr("");
     try {
-      await api(`${MEMBER}/password`, { method: "POST", body: { current: cur, next } });
+      await api(`${MEMBER}/password`, { method: "POST", body: { current: cur, next }, authEvent: false });
       onDone();
     } catch (x) {
       const s = (x as ApiError).status;
@@ -239,7 +245,7 @@ function ChangePasswordSheet({ onClose, onSaved }: { onClose: () => void; onSave
     >
       <form onSubmit={f.submit}>
         {f.fields}
-        <button type="submit" hidden />
+        <button type="submit" hidden aria-label="Save" />
       </form>
     </Sheet>
   );
@@ -247,8 +253,7 @@ function ChangePasswordSheet({ onClose, onSaved }: { onClose: () => void; onSave
 
 export function MemberApp({ ctx, reload }: { ctx: MemberContext; reload: () => void }) {
   const toast = useToast();
-  const [theme, setTheme] = useState<ThemeChoice>(loadTheme);
-  useEffect(() => applyTheme(theme), [theme]);
+  const [theme, cycleTheme] = useTheme();
   const [menu, setMenu] = useState(false);
   const [changing, setChanging] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -277,12 +282,18 @@ export function MemberApp({ ctx, reload }: { ctx: MemberContext; reload: () => v
         reload();
       });
   };
+  // A request that finds the session gone (expired, signed out elsewhere) brings the sign-in back.
+  const signedIn = ctx.authenticated && ctx.role === "member";
+  useEffect(() => {
+    if (!signedIn) return;
+    window.addEventListener(UNAUTHORIZED_EVENT, reload);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, reload);
+  }, [signedIn, reload]);
   const member = useMemo(
     () => (ctx.personId === null ? undefined : { personId: ctx.personId, canAdd: ctx.canAdd }),
     [ctx.personId, ctx.canAdd],
   );
 
-  const signedIn = ctx.authenticated && ctx.role === "member";
   if (!signedIn) return <MemberLogin onDone={reload} />;
   if (ctx.mustChange) return <ForcedChange name={ctx.name} onDone={reload} onSignOut={signOut} />;
 
@@ -310,7 +321,7 @@ export function MemberApp({ ctx, reload }: { ctx: MemberContext; reload: () => v
                 >
                   Change password
                 </button>
-                <button role="menuitem" onClick={() => setTheme(nextTheme(theme))}>
+                <button role="menuitem" onClick={cycleTheme}>
                   Theme: {themeLabel(theme)}
                 </button>
                 <button role="menuitem" onClick={signOut}>

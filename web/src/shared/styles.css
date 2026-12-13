@@ -524,7 +524,8 @@ h3 {
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.pillseg button[aria-pressed="true"] {
+.pillseg button[aria-pressed="true"],
+.pillseg button[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--accent);
   box-shadow: inset 0 -2px 0 var(--accent);

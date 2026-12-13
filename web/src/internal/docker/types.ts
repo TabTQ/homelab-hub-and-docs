@@ -68,6 +68,10 @@ export interface Prepared {
   confirm: "click" | "type";
   word: string | null;
   warnings: string[];
+  /** true: the confirm must carry the dashboard password (risky steps: run, deploy, delete, remove, update). */
+  stepUp?: boolean;
+  /** The command that will run on the host, when the server says it. */
+  command?: string | null;
 }
 export interface Confirmed {
   ok: boolean;
