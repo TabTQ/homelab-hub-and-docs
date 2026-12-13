@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../shared/api";
 import { useToast } from "../../shared/components/Toast";
 import { addMonths, dateLabel, entryDay, monthLabel, parseMonth, thisMonth } from "../budget/dates";
@@ -23,6 +23,7 @@ import { ExportDialog, RecurringPanel, SettleDialog } from "../budget/Panels";
 import { PeoplePanel } from "../budget/PeoplePanel";
 import { BUDGET, type Expense, type MemberInfo, type MonthView, type PersonRef, type Transfer } from "../budget/types";
 import { describeError } from "../budget/ui";
+import { useBudgetMonth } from "../budget/useMonth";
 
 // The Budget page (plan 5.7): shared monthly expenses. Loaded lazily; it makes requests only when the owner acts:
 // no polling, no timers, no live connection.
@@ -50,8 +51,6 @@ const tone = (paise: number) => (paise > 0 ? "bud-pos" : paise < 0 ? "bud-neg" :
 export default function BudgetPage({ onUnauthorized, member }: { onUnauthorized: () => void; member?: MemberInfo }) {
   const toast = useToast();
   const [month, setMonth] = useState(monthFromHash);
-  const [view, setView] = useState<MonthView | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [pickText, setPickText] = useState(month);
   const [filter, setFilterState] = useState<LedgerFilter>(loadFilter);
@@ -67,32 +66,33 @@ export default function BudgetPage({ onUnauthorized, member }: { onUnauthorized:
   }, []);
   useEffect(() => setPickText(month), [month]);
 
-  const load = useCallback(() => {
-    api<MonthView>(
-      member ? `${BUDGET}/months/${month}` : `${BUDGET}/months/${month}/open`,
-      member ? undefined : { method: "POST" },
-    )
-      .then((v) => {
-        if (v.month === month) {
-          setView(v);
-          setError(null);
-        }
-      })
-      .catch((e) => {
-        const d = describeError(e);
-        if (d.unauthorized) onUnauthorized();
-        else setError(d.fields.month ?? d.message);
-      });
-  }, [month, onUnauthorized, member]);
-  useEffect(load, [load]);
+  const month$ = useBudgetMonth(month, !!member);
+  const view: MonthView | null = month$.view;
+  const load = month$.reload;
+  const failure = month$.error ? describeError(month$.error) : null;
+  useEffect(() => {
+    if (failure?.unauthorized) onUnauthorized();
+  }, [failure?.unauthorized, onUnauthorized]);
+  const error = failure && !failure.unauthorized ? (failure.fields.month ?? failure.message) : null;
 
   const go = (m: string) => {
     if (parseMonth(m)) location.hash = `#/budget/${m}`;
   };
   const close = () => setDialog(null);
-  const saved = (msg: string) => {
+  /** After a change: close the dialog, say what happened, reload. `undo` puts the deleted entry back (as a new entry). */
+  const saved = (msg: string, undo?: () => Promise<unknown>) => {
     setDialog(null);
-    toast(msg);
+    const action = undo && {
+      label: "Undo",
+      run: () =>
+        undo()
+          .then(() => {
+            toast.success("Put back.");
+            load();
+          })
+          .catch((e) => toast.error(describeError(e).message ?? "That could not be undone.")),
+    };
+    toast.success(msg, action ? { action } : undefined);
     load();
   };
 
@@ -538,19 +538,38 @@ function SettlementsCard({
   view: MonthView;
   name: (id: number) => string;
   readOnly?: boolean;
-  onChanged: (m: string) => void;
+  onChanged: (m: string, undo?: () => Promise<unknown>) => void;
   onUnauthorized: () => void;
 }) {
   const [confirm, setConfirm] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const remove = (id: number) =>
-    api(`${BUDGET}/settlements/${id}`, { method: "DELETE" })
-      .then(() => onChanged("Payment removed."))
+  const remove = (id: number) => {
+    const x = view.settlements.find((s) => s.id === id);
+    return api(`${BUDGET}/settlements/${id}`, { method: "DELETE" })
+      .then(() =>
+        onChanged(
+          "Payment removed.",
+          x &&
+            (() =>
+              api(`${BUDGET}/settlements`, {
+                method: "POST",
+                body: {
+                  fromId: x.fromId,
+                  toId: x.toId,
+                  amountPaise: x.paise,
+                  date: x.date,
+                  month: view.month,
+                  note: x.note,
+                },
+              })),
+        ),
+      )
       .catch((e) => {
         const d = describeError(e);
         if (d.unauthorized) onUnauthorized();
         else setError(d.message);
       });
+  };
   return (
     <section className="panel hp bud-card" aria-labelledby="bud-h-settled">
       <header>
@@ -598,7 +617,7 @@ function SettlementsCard({
 function HistoryCard({ view, shown }: { view: MonthView; shown?: Expense[] }) {
   const cur = shown && viewMonthRow(shown);
   const months = cur ? view.history.map((m) => (m.month === view.month ? { ...m, ...cur } : m)) : view.history;
-  if (months.length === 0 || months.every((m) => m.totalPaise === 0)) return null;
+  if (months.every((m) => m.totalPaise === 0)) return null; // also true for no months
   const ids = new Set<number>();
   months.forEach((m) => Object.keys(m.paidPaise).forEach((k) => ids.add(Number(k))));
   const cols: PersonRef[] = view.people.filter((p) => ids.has(p.id) || !p.archived);

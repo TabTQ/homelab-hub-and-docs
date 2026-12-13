@@ -14,7 +14,14 @@ export function Sheet(props: {
   wide?: boolean;
 }) {
   return (
-    <Modal title={props.title} onClose={props.onClose} actions={props.actions} wide={props.wide} className="bud-sheet">
+    <Modal
+      title={props.title}
+      onClose={props.onClose}
+      actions={props.actions}
+      wide={props.wide}
+      className="bud-sheet"
+      variant="sheet"
+    >
       {props.sub && <div className="bud-hint">{props.sub}</div>}
       {props.children}
     </Modal>

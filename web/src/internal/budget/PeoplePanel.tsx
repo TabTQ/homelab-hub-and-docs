@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../shared/api";
+import { useLatest } from "../../shared/app/useLatest";
 import { useToast } from "../../shared/components/Toast";
 import { copyText, credentialsText } from "./credentials";
 import { BUDGET, type Account, type OneTimePassword, type Person } from "./types";
@@ -67,9 +68,10 @@ export function PeoplePanel({
         if (d.unauthorized) onUnauthorized();
         else setMessage(d.message);
       });
+  const loadRef = useLatest(load);
   useEffect(() => {
-    load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    loadRef.current();
+  }, [loadRef]);
 
   const fail = (key: string, e: unknown) => {
     const d = describeError(e);

@@ -20,7 +20,8 @@ export function ExpenseSheet({
   expense?: Expense;
   member?: boolean;
   /* a member cannot add people */ onClose: (peopleAdded: boolean) => void;
-  onSaved: (message: string) => void;
+  /** `undo` (after a delete) adds the entry back. */
+  onSaved: (message: string, undo?: () => Promise<unknown>) => void;
   onUnauthorized: () => void;
 }) {
   const [people, setPeople] = useState(initialPeople);
@@ -116,8 +117,24 @@ export function ExpenseSheet({
   const remove = async () => {
     setBusy(true);
     try {
-      await api(`${BUDGET}/expenses/${expense!.id}`, { method: "DELETE" });
-      onSaved("Expense deleted.");
+      const x = expense!;
+      await api(`${BUDGET}/expenses/${x.id}`, { method: "DELETE" });
+      // Undo adds it back as a new entry. A recurring entry is left out: adding it back would not re-link it to its rule.
+      const undo = x.recurringId
+        ? undefined
+        : () =>
+            api(`${BUDGET}/expenses`, {
+              method: "POST",
+              body: {
+                name: x.name,
+                amountPaise: x.amountPaise,
+                paidBy: x.paidBy,
+                month: x.date.slice(0, 7),
+                splitIds: x.shares.map((sh) => sh.personId),
+                day: x.daySet ? Number(x.date.slice(8, 10)) : null,
+              },
+            });
+      onSaved("Expense deleted.", undo);
     } catch (x) {
       const d = describeError(x);
       if (d.unauthorized) onUnauthorized();

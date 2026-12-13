@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { api } from "../../shared/api";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, apiBlob } from "../../shared/api";
+import { useLatest } from "../../shared/app/useLatest";
 import { useToast } from "../../shared/components/Toast";
 import { dateLabel, isDate, monthEnd, monthLabel, parseMonth, pdfName } from "./dates";
 import { formatRupees, paiseToInput, parseRupees } from "./money";
@@ -40,9 +42,10 @@ export function RecurringPanel({
         if (d.unauthorized) onUnauthorized();
         else setMessage(d.message);
       });
+  const loadRef = useLatest(load);
   useEffect(() => {
-    load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    loadRef.current();
+  }, [loadRef]);
 
   if (form) {
     return (
@@ -517,23 +520,7 @@ type Mode = "this" | "month" | "range";
 /** Fetches the PDF (or the CSV table) as a File (so it can be shared); errors carry the server's message. */
 async function fetchPdf(from: string, to: string, filter: LedgerFilter, kind: "pdf" | "csv" = "pdf"): Promise<File> {
   const mime = kind === "pdf" ? "application/pdf" : "text/csv";
-  const res = await fetch(`${BUDGET}/export.${kind}?from=${from}&to=${to}${filterQuery(filter)}`, {
-    credentials: "same-origin",
-    headers: { Accept: `${mime}, application/json` },
-  });
-  if (!res.ok) {
-    let msg = `Export failed (HTTP ${res.status}).`;
-    try {
-      const b = await res.json();
-      msg = (Object.values(b.errors ?? {})[0] as string) ?? b.message ?? msg;
-    } catch {
-      /* not JSON */
-    }
-    const err = new Error(msg) as Error & { status?: number };
-    err.status = res.status;
-    throw err;
-  }
-  const blob = await res.blob();
+  const blob = await apiBlob(`${BUDGET}/export.${kind}?from=${from}&to=${to}${filterQuery(filter)}`, mime);
   return new File([blob], kind === "pdf" ? pdfName(from, to) : pdfName(from, to).replace(/\.pdf$/, ".csv"), {
     type: mime,
   });
@@ -570,7 +557,6 @@ export function ExportDialog({
   const [pick, setPick] = useState(month);
   const [from, setFrom] = useState(`${month}-01`);
   const [to, setTo] = useState(monthEnd(month));
-  const [preview, setPreview] = useState<StatementView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<File | null>(null);
@@ -588,28 +574,25 @@ export function ExportDialog({
   else range = [from, to];
   const key = range ? range.join("_") : "";
 
-  const seq = useRef(0);
+  // The preview follows the chosen range; every range has its own cache entry, so an old answer never shows for a new
+  // range.
+  const previewQ = useQuery({
+    queryKey: ["budget", "statement", key],
+    queryFn: ({ signal }) => api<StatementView>(`${BUDGET}/statement?from=${range![0]}&to=${range![1]}`, { signal }),
+    enabled: range !== null,
+    staleTime: 30_000,
+  });
+  const preview = range ? (previewQ.data ?? null) : null;
+  const previewFail = previewQ.error ? describeError(previewQ.error) : null;
+  const unauthorized = !!previewFail?.unauthorized;
   useEffect(() => {
-    setPreview(null);
-    setPending(null);
-    if (!range) return;
-    const n = ++seq.current;
-    const t = window.setTimeout(() => {
-      api<StatementView>(`${BUDGET}/statement?from=${range![0]}&to=${range![1]}`)
-        .then((v) => {
-          if (n === seq.current) {
-            setPreview(v);
-            setError(null);
-          }
-        })
-        .catch((e) => {
-          const d = describeError(e);
-          if (d.unauthorized) onUnauthorized();
-          else if (n === seq.current) setError(Object.values(d.fields)[0] ?? d.message);
-        });
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (unauthorized) onUnauthorized();
+  }, [unauthorized, onUnauthorized]);
+  useEffect(() => setPending(null), [key]);
+  const previewError =
+    range && previewFail && !previewFail.unauthorized
+      ? (Object.values(previewFail.fields)[0] ?? previewFail.message)
+      : null;
 
   const get = async (kind: "pdf" | "csv" = "pdf"): Promise<File | null> => {
     if (!range) return null;
@@ -618,9 +601,9 @@ export function ExportDialog({
     try {
       return await fetchPdf(range[0], range[1], filter, kind);
     } catch (e) {
-      const err = e as Error & { status?: number };
-      if (err.status === 401) onUnauthorized();
-      else setError(err.message);
+      const d = describeError(e);
+      if (d.unauthorized) onUnauthorized();
+      else setError(Object.values(d.fields)[0] ?? d.message);
       return null;
     } finally {
       setBusy(false);
@@ -744,7 +727,7 @@ export function ExportDialog({
           Only the filtered entries: {filterLabel(filter, known)}. The balances in the preview below are for everyone.
         </p>
       )}
-      <FieldError text={rangeError ?? error ?? undefined} />
+      <FieldError text={rangeError ?? error ?? previewError ?? undefined} />
       {range && (
         <div className="bud-preview" aria-live="polite" data-testid="bud-export-preview">
           {!s ? (
