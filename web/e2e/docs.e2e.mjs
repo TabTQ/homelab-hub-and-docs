@@ -36,9 +36,14 @@ let shotNo = 0;
 afterEach(async () => {
   for (const p of openPages) {
     if (!p.isClosed()) {
-      await p
-        .screenshot({ path: `${SHOTS}docs-failed-${String(++shotNo).padStart(3, "0")}.png`, fullPage: true })
-        .catch(() => {});
+      const shot = `${SHOTS}docs-failed-${String(++shotNo).padStart(3, "0")}.png`;
+      await p.screenshot({ path: shot, fullPage: true }).catch(() => {});
+      // What the page showed, in the log too (the screenshots are only in the run's artifact).
+      const text = await p
+        .locator("body")
+        .innerText({ timeout: 2000 })
+        .catch(() => "(no text)");
+      console.log(`  page left open: ${shot}\n  url: ${p.url()}\n  text: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
       await p
         .context()
         .close()

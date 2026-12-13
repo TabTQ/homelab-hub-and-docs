@@ -6,12 +6,18 @@ import { useToast } from "../components/Toast";
  * one, shows "New version available" with Reload. Reload tells the waiting worker to take over, then reloads once.
  * It also looks for a new version every 30 minutes and whenever the tab comes back.
  */
-export function useServiceWorkerUpdates(url = "/sw.js"): void {
+const reloadPage = () => location.reload();
+
+export function useServiceWorkerUpdates(url = "/sw.js", reload: () => void = reloadPage): void {
   const toast = useToast();
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator) || !window.isSecureContext) return;
     let reg: ServiceWorkerRegistration | null = null;
     let reloading = false;
+    // The very first worker also takes control (clients.claim), which fires "controllerchange" while the page is in use.
+    // Only a worker that replaces an earlier one is a new version worth a reload; the first install must not reload
+    // the page under someone typing their password.
+    let hadController = !!navigator.serviceWorker.controller;
     let shown = false;
     const offer = (w: ServiceWorker) => {
       if (shown) return;
@@ -21,9 +27,10 @@ export function useServiceWorkerUpdates(url = "/sw.js"): void {
         action: {
           label: "Reload",
           run: () => {
+            hadController = true;
             w.postMessage({ type: "SKIP_WAITING" });
             // If the worker is already active somehow, still reload.
-            window.setTimeout(() => location.reload(), 3000);
+            window.setTimeout(reload, 3000);
           },
         },
       });
@@ -40,9 +47,12 @@ export function useServiceWorkerUpdates(url = "/sw.js"): void {
       });
     };
     const onController = () => {
-      if (reloading) return;
+      if (reloading || !hadController) {
+        hadController = true; // from now on a change of worker is an update
+        return;
+      }
       reloading = true;
-      location.reload();
+      reload();
     };
     const check = () => {
       if (!document.hidden) reg?.update().catch(() => undefined);
@@ -67,5 +77,5 @@ export function useServiceWorkerUpdates(url = "/sw.js"): void {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [toast, url]);
+  }, [toast, url, reload]);
 }

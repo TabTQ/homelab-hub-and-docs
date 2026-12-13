@@ -31,9 +31,14 @@ let shotNo = 0;
 afterEach(async () => {
   for (const p of openPages) {
     if (!p.isClosed()) {
-      await p
-        .screenshot({ path: `${SHOTS}failed-${String(++shotNo).padStart(3, "0")}.png`, fullPage: true })
-        .catch(() => {});
+      const shot = `${SHOTS}failed-${String(++shotNo).padStart(3, "0")}.png`;
+      await p.screenshot({ path: shot, fullPage: true }).catch(() => {});
+      // What the page showed, in the log too (the screenshots are only in the run's artifact).
+      const text = await p
+        .locator("body")
+        .innerText({ timeout: 2000 })
+        .catch(() => "(no text)");
+      console.log(`  page left open: ${shot}\n  url: ${p.url()}\n  text: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
       await p
         .context()
         .close()
@@ -69,7 +74,9 @@ async function login(page) {
   await page.goto(INT + "/");
   await page.locator("#pw").fill(PASS);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("heading", { level: 1 }).first().waitFor();
+  // The sign-in form has an h1 of its own, so wait for the form to go and the app to take its place.
+  await page.locator("#pw").waitFor({ state: "detached" });
+  await page.locator("main#main h1").first().waitFor();
 }
 const mockLog = async () => (await fetch(MOCK + "/__mock/log")).json();
 const guestState = async (id) =>
@@ -97,7 +104,8 @@ describe("sign in", () => {
     await page.getByText("Wrong password.").waitFor();
     await page.locator("#pw").fill(PASS);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.getByRole("heading", { level: 1, name: "E2E Lab" }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "Services" }).waitFor();
+    assert.ok((await page.getByText("E2E Lab").count()) > 0, "the dashboard's title shows once signed in");
     await page.close();
     expectNoProblems(["401"]);
   });

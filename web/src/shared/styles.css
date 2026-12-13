@@ -663,11 +663,12 @@ h3 {
   margin: 6px 0;
 }
 /* Every tile of a kind has exactly the same height: plain tiles one size, tiles with a widget another.
-   A name may take two lines and then ends with an ellipsis. */
+   A name stays on one line and ends with an ellipsis; the full name is in its tooltip. */
 .item {
   --tile-h: 68px;
   height: var(--tile-h);
   min-width: 0;
+  container-type: inline-size;
 }
 .item.hasw {
   --tile-h: 104px;
@@ -743,14 +744,21 @@ h3 {
   object-fit: cover;
 }
 .item .nm {
+  display: block;
   font-weight: 500;
   line-height: 1.25;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* On a narrow tile the status pill keeps only its coloured dot, so the name gets the room. */
+@container (max-width: 280px) {
+  .item .pill.st .pill-txt {
+    display: none;
+  }
+  .item .pill.st {
+    padding: 0 7px;
+  }
 }
 .item .hs {
   font: 400 12px/1.4 var(--f-body);
@@ -2858,10 +2866,11 @@ td.after.accent {
   font: 500 12px var(--f-body);
   color: var(--muted);
 }
+/* A row has a 14px gap and 4px right padding; the group head has an 8px gap and none, so 10px more lines the header up. */
 .dk-stats-pad {
   flex: 0 0 var(--dk-act-w);
-  margin-left: 4px;
-} /* row gap is 12px, group head gap 8px */
+  margin-left: 10px;
+}
 .dk-na {
   color: var(--muted);
   cursor: help;
