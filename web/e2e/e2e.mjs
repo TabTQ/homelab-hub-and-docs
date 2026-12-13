@@ -318,7 +318,7 @@ describe("config editor", () => {
     const page = await newPage();
     await login(page);
     await page.goto(INT + "/#/config");
-    await page.getByRole("heading", { level: 1, name: "Runestone" }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "Config" }).waitFor();
     await page.locator(".cm-content").waitFor();
     assert.match(await page.locator(".cm-content").innerText(), /title: E2E Lab/);
     assert.equal(await page.getByRole("button", { name: "Save…" }).isDisabled(), true, "nothing changed yet");
@@ -1314,7 +1314,7 @@ const DOCKER_ALLOW = [
 
 async function openDocker(page) {
   await page.goto(INT + "/#/docker");
-  await page.getByRole("heading", { level: 1, name: "Longhouse" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "Docker" }).waitFor();
   await page.locator(".dk-row-c", { hasText: "jellyfin" }).first().waitFor();
 }
 const dockerRow = (page, name) =>

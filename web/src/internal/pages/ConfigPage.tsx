@@ -324,7 +324,7 @@ export default function ConfigPage({ onUnauthorized, onSaved }: { onUnauthorized
       <div className="screen-title">
         <div>
           <div className="eyebrow">dashboard.yaml</div>
-          <h1 className="display">Runestone</h1>
+          <h1 className="display">Config</h1>
         </div>
       </div>
       <p className="sub">
@@ -829,11 +829,7 @@ function ServiceForm({
             style={{ marginTop: 6 }}
             value={target}
             placeholder={
-              kind === "tcp"
-                ? "192.0.2.101:3000"
-                : kind === "http"
-                  ? "http://192.0.2.101:3000/"
-                  : "192.0.2.101"
+              kind === "tcp" ? "192.0.2.101:3000" : kind === "http" ? "http://192.0.2.101:3000/" : "192.0.2.101"
             }
             onChange={(e) => setTarget(e.target.value)}
           />
@@ -1113,13 +1109,7 @@ function ActionForm({
       )}
       <div className="field">
         <label htmlFor="ac-p">Ping this address to show status (optional)</label>
-        <input
-          id="ac-p"
-          type="text"
-          value={icmp}
-          placeholder="192.0.2.102"
-          onChange={(e) => setIcmp(e.target.value)}
-        />
+        <input id="ac-p" type="text" value={icmp} placeholder="192.0.2.102" onChange={(e) => setIcmp(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor="ac-g">Also add a button to a group (optional)</label>

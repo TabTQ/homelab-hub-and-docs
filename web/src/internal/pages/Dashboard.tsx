@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type {
   ActionView,
   DashboardView,
@@ -9,7 +10,11 @@ import type {
   MachineView,
   StatusEntry,
 } from "../../shared/types";
+import { api } from "../../shared/api";
+import { Icon as Glyph } from "../../shared/app/icons";
+import { qk } from "../../shared/query";
 import { ago, fmtRate, fmtUptime, safeHref } from "../../shared/util";
+import { lights, percent, type HistoryResponse } from "../uptime";
 import { Icon } from "../components/Icon";
 import { WidgetLine } from "../components/WidgetLine";
 import { useRunAction } from "../components/ActionRunner";
@@ -19,7 +24,12 @@ import { useWidget, useWidgetTick, type StatusStream } from "../hooks";
 export const FOCUS_FILTER_EVENT = "hub:focus-filter";
 
 const dotClass = (s: LightState | undefined) => "dot " + (s ?? "unknown");
-const gemClass = (s: LightState | undefined) => "dot " + (s ?? "unknown");
+
+/** The words in a tile's status pill: the latency when up, else the state. */
+function pillText(s: LightState, st: StatusEntry | undefined): string {
+  if (s === "up") return st?.latencyMs != null ? `${st.latencyMs} ms` : "Up";
+  return s === "down" ? "Down" : s === "degraded" ? "Degraded" : "Unknown";
+}
 
 function countItems(entries: EntryView[], statuses: Map<string, StatusEntry>): { up: number; total: number } {
   let up = 0,
@@ -92,13 +102,18 @@ function Tile({
         <span className="nm" title={item.name}>
           {item.name}
         </span>
-        <span className="hs">{action ? actionHint(action) : hostOf(item.href) || item.description || ""}</span>
+        <span className={"hs" + (action || hostOf(item.href) ? " mono" : "")}>
+          {action ? actionHint(action) : hostOf(item.href) || item.description || ""}
+        </span>
         <WidgetLine w={w} />
         {showDetail && <span className={"wline st-detail " + st!.state}>{st!.detail}</span>}
       </span>
       {lightState && (
         <>
-          <span className={dotClass(lightState)} title={title} aria-hidden="true" />
+          <span className={"pill st " + lightState} title={title} aria-hidden="true">
+            <span className={dotClass(lightState)} />
+            <span className="pill-txt">{pillText(lightState, st)}</span>
+          </span>
           <span className="sr" id={detailId}>
             {title ?? lightState}
           </span>
@@ -196,7 +211,7 @@ function Group({
           {onToggle ? (
             <button type="button" className="grp-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
               <span className="grp-chev" aria-hidden="true">
-                {open ? "▾" : "▸"}
+                ▾
               </span>
               {g.name}
             </button>
@@ -206,7 +221,7 @@ function Group({
         </h3>
         {c.total > 0 && (
           <span className="count">
-            {c.up}/{c.total} up
+            {c.up} of {c.total} up
           </span>
         )}
       </header>
@@ -358,7 +373,7 @@ function Machines({
       <section className={"panel hp mp" + (wide ? " wide" : "")} key={m.id} aria-label={m.name}>
         <header>
           <h3 title={m.name}>{m.name}</h3>
-          <span className={"state " + (st === "degraded" ? "warn" : st)}>
+          <span className={"pill " + st}>
             <span className={dotClass(st)} /> {STATE_TEXT[st]}
             {checked(all2) > 0 ? ` · ${up(all2)}/${checked(all2)} up` : ""}
           </span>
@@ -374,11 +389,7 @@ function Machines({
         {svc.length > 0 && <ItemList items={svc} actions={actions} statuses={statuses} />}
         {wide && cs.length > 0 && (
           <>
-            <div className="rule">
-              <i />
-              Containers · {cs.length}
-              <i />
-            </div>
+            <h4 className="mp-sub">Containers · {cs.length}</h4>
             <div className="mp-boxes">{cs.map((x) => x.b)}</div>
           </>
         )}
@@ -465,18 +476,34 @@ function readView(): "machine" | "group" {
   }
 }
 
-/** Ten-segment bar. Warn from 75 percent, bad from 90 percent. */
-function Seg({ pct }: { pct: number }) {
-  const n = Math.round(Math.max(0, Math.min(100, pct)) / 10);
-  const tone = pct >= 90 ? "bad" : pct >= 75 ? "warn" : "accent";
+/** A rounded meter. Warn from 75 percent, bad from 90 percent. */
+function Meter({ pct }: { pct: number }) {
+  const v = Math.max(0, Math.min(100, pct));
+  const tone = pct >= 90 ? " bad" : pct >= 75 ? " warn" : "";
   return (
-    <div className={"seg " + tone} aria-hidden="true">
-      {Array.from({ length: 10 }, (_, i) => (
-        <i key={i} className={i < n ? "f" : ""} />
-      ))}
+    <div className={"meter" + tone} aria-hidden="true">
+      <i style={{ width: `${v}%` }} />
     </div>
   );
 }
+
+/** A small line of the values read while this page has been open (the hub keeps no metric history). */
+function Spark({ values }: { values: number[] | undefined }) {
+  if (!values || values.length < 2) return null;
+  const lo = Math.min(...values),
+    hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const pts = values
+    .map((v, i) => `${((i / (values.length - 1)) * 70 + 1).toFixed(1)},${(21 - ((v - lo) / span) * 18).toFixed(1)}`)
+    .join(" ");
+  return (
+    <svg className="spark" viewBox="0 0 72 24" width="72" height="24" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const SPARK_POINTS = 24;
 
 function Resources({ options }: { options: Record<string, string> }) {
   // Refreshed by the dashboard's one widget tick, like the tiles.
@@ -495,6 +522,18 @@ function Resources({ options }: { options: Record<string, string> }) {
       small: `↑ ${fmtRate(d.network.txBytesPerSec)}`,
     });
   void options;
+  // Keep the last readings of each number for the sparkline (adjusting state while rendering, guarded by the source).
+  const [hist, setHist] = useState<{ src: unknown; v: Record<string, number[]> }>({ src: null, v: {} });
+  if (w?.data && hist.src !== w.data) {
+    const next: Record<string, number[]> = {};
+    for (const c of cells) {
+      const n = parseFloat(c.v);
+      if (c.pct != null || c.k === "CPU temp") {
+        next[c.k] = [...(hist.v[c.k] ?? []), Number.isFinite(n) ? n : 0].slice(-SPARK_POINTS);
+      }
+    }
+    setHist({ src: w.data, v: next });
+  }
   if (w?.state === "error")
     return (
       <div className="banner warn" role="status">
@@ -505,12 +544,15 @@ function Resources({ options }: { options: Record<string, string> }) {
     <section className="widgets" aria-label="Host resources">
       {cells.map((c) => (
         <div className="panel hp w" key={c.k}>
-          <div className="eyebrow k">{c.k}</div>
+          <div className="w-top">
+            <span className="k">{c.k}</span>
+            <Spark values={hist.v[c.k]} />
+          </div>
           <div className="v">
             <span className="num">{c.v}</span>
             <small>{c.small}</small>
           </div>
-          {c.pct != null && <Seg pct={c.pct} />}
+          {c.pct != null && <Meter pct={c.pct} />}
         </div>
       ))}
     </section>
@@ -521,9 +563,9 @@ function Resources({ options }: { options: Record<string, string> }) {
 function PortfolioCard({ docsUrl, portfolioUrl }: { docsUrl: string | null; portfolioUrl: string | null }) {
   const editUrl = docsUrl ? `${docsUrl.replace(/\/+$/, "")}/#/portfolio` : null;
   return (
-    <section className="panel hp portfolio-card" aria-label="Portfolio">
+    <section className="panel hp dash-card portfolio-card" aria-label="Portfolio">
       <div>
-        <h3>Portfolio</h3>
+        <h2>Portfolio</h2>
         <p>
           {editUrl ? (
             "Edited in Docs and served from the Docs LXC."
@@ -534,7 +576,7 @@ function PortfolioCard({ docsUrl, portfolioUrl }: { docsUrl: string | null; port
           )}
         </p>
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className="dash-card-acts">
         {editUrl && (
           <a className="btn pri" href={editUrl}>
             Edit in Docs
@@ -576,6 +618,91 @@ function LiveLine({ status }: { status: StatusStream }) {
   );
 }
 
+/** Services that are down or partly up right now, from the live status (the hub keeps no separate alert log). */
+function AlertsCard({ view, statuses }: { view: DashboardView; statuses: Map<string, StatusEntry> }) {
+  const bad = flatItems(view.groups.flatMap((g) => g.entries)).flatMap((i) => {
+    const st = i.statusId ? statuses.get(i.statusId) : undefined;
+    return st && (st.state === "down" || st.state === "degraded") ? [{ i, st }] : [];
+  });
+  return (
+    <section className="panel hp dash-card alerts-card" aria-label="Alerts">
+      <header>
+        <h2>Alerts</h2>
+        {bad.length > 0 && <span className="pill bad">{bad.length} open</span>}
+      </header>
+      {bad.length === 0 ? (
+        <p className="dash-quiet">
+          <Glyph name="check" /> Nothing is down right now.
+        </p>
+      ) : (
+        <ul className="alert-list">
+          {bad.slice(0, 5).map(({ i, st }) => (
+            <li key={i.id}>
+              <span className={dotClass(st.state)} aria-hidden="true" />
+              <span className="al-txt">
+                <b>{i.name}</b>
+                <span>{st.detail ?? STATE_TEXT[st.state]}</span>
+              </span>
+              {st.since && (
+                <span className="al-since" title={new Date(st.since).toLocaleString()}>
+                  {ago(st.since)}
+                </span>
+              )}
+            </li>
+          ))}
+          {bad.length > 5 && <li className="al-more">and {bad.length - 5} more</li>}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Average uptime over the last 7 days, read from the same history the Uptime page uses. */
+function UptimeCard({ view, gotoUptime }: { view: DashboardView; gotoUptime?: () => void }) {
+  const q = useQuery({
+    queryKey: qk.uptime("168"),
+    queryFn: ({ signal }) => api<HistoryResponse>("/api/status/history?hours=168", { signal }),
+    refetchInterval: 300_000,
+    retry: false,
+  });
+  const rows = lights(view)
+    .map((l) => q.data?.items[l.id])
+    .filter((s) => s?.uptimePercent != null);
+  const avg = rows.length ? rows.reduce((a, s) => a + s!.uptimePercent!, 0) / rows.length : null;
+  const outages = rows.reduce((a, s) => a + (s?.incidents ?? 0), 0);
+  return (
+    <section className="panel hp dash-card uptime-card" aria-label="Uptime, last 7 days">
+      <header>
+        <h2>Uptime</h2>
+        <span className="eyebrow">Last 7 days</span>
+      </header>
+      {q.error ? (
+        <p className="dash-quiet">History is not available right now.</p>
+      ) : (
+        <>
+          <div className="v">
+            <span className="num">{percent(avg == null ? null : Math.round(avg * 10) / 10)}</span>
+            <small>
+              {rows.length} monitored · {outages} outage{outages === 1 ? "" : "s"}
+            </small>
+          </div>
+          <Meter pct={avg ?? 0} />
+        </>
+      )}
+      {gotoUptime && (
+        <button type="button" className="linkbtn" onClick={gotoUptime}>
+          Open uptime
+        </button>
+      )}
+    </section>
+  );
+}
+
+function greeting(d = new Date()): string {
+  const h = d.getHours();
+  return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 18 ? "Good afternoon" : "Good evening";
+}
+
 /** Every service the filter can find, flat (for the "nothing matches" check in both views). */
 function anyMatch(view: DashboardView, filter: string): boolean {
   return !filter.trim() || view.groups.some((g) => groupHasMatch(g, filter));
@@ -585,10 +712,12 @@ export function Dashboard({
   view,
   status,
   gotoConfig,
+  gotoUptime,
 }: {
   view: DashboardView;
   status: StatusStream;
   gotoConfig: () => void;
+  gotoUptime?: () => void;
 }) {
   const statuses = status.map;
   const run = useRunAction();
@@ -658,29 +787,25 @@ export function Dashboard({
 
   return (
     <>
-      <div className="screen-title">
+      <header className="dash-head">
         <div>
-          <div className="eyebrow">
+          <h1 className="display">{greeting()}</h1>
+          <p className="dash-sub">
+            {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+            {" · "}
             {totals.total > 0
-              ? `${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} · ${totals.up} of ${totals.total} monitored services up`
+              ? `${totals.up} of ${totals.total} monitored services up`
               : "No status checks configured yet"}
-          </div>
-          <h1 className="display">Settlement</h1>
+          </p>
         </div>
-        {totals.total > 0 && (
-          <div className="power" aria-hidden="true">
-            <div className="eyebrow">Services up</div>
-            <div className="num">{totals.up}</div>
-          </div>
-        )}
-      </div>
-      <p className="sub">
-        <LiveLine status={status} />
-        {" · "}
-        <button className="linkbtn" onClick={status.refresh} aria-keyshortcuts="R">
-          Recheck now
-        </button>
-      </p>
+        <div className="dash-live">
+          <LiveLine status={status} />
+          <button className="btn sm" onClick={status.refresh} aria-keyshortcuts="R">
+            <Glyph name="restart" size={16} />
+            Recheck now
+          </button>
+        </div>
+      </header>
       {c.health !== "ok" && (
         <div className="banner bad" role="alert">
           <b>
@@ -700,24 +825,33 @@ export function Dashboard({
         </div>
       )}
       {resources && <Resources options={resources.options} />}
-      {view.pinned.length > 0 && (
-        <div className="pinned">
-          <span className="eyebrow">Quick actions</span>
-          {view.pinned.map((id) => {
-            const a = actions.get(id);
-            if (!a) return null;
-            const st = a.statusId ? statuses.get(a.statusId)?.state : undefined;
-            return (
-              <button key={id} className="btn" onClick={() => run(id)}>
-                {a.statusId && <span className={gemClass(st)} />}
-                {a.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <PortfolioCard docsUrl={view.docsUrl ?? null} portfolioUrl={view.portfolioUrl ?? null} />
+      <div className="dash-bento">
+        <AlertsCard view={view} statuses={statuses} />
+        {totals.total > 0 && <UptimeCard view={view} gotoUptime={gotoUptime} />}
+        {view.pinned.length > 0 && (
+          <section className="panel hp dash-card pinned" aria-label="Quick actions">
+            <header>
+              <h2>Quick actions</h2>
+            </header>
+            <div className="chip-acts">
+              {view.pinned.map((id) => {
+                const a = actions.get(id);
+                if (!a) return null;
+                const st = a.statusId ? statuses.get(a.statusId)?.state : undefined;
+                return (
+                  <button key={id} className="chip-act" onClick={() => run(id)}>
+                    {a.statusId ? <span className={dotClass(st)} /> : <Glyph name="play" size={16} />}
+                    {a.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        <PortfolioCard docsUrl={view.docsUrl ?? null} portfolioUrl={view.portfolioUrl ?? null} />
+      </div>
       <div className="dash-bar">
+        <h2 className="dash-h">Services</h2>
         <form className="search-row" onSubmit={webSearch} role="search">
           <input
             ref={filterRef}

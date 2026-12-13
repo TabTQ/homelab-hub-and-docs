@@ -24,9 +24,7 @@
   --warn-soft: rgba(242, 193, 78, 0.14);
   --ok-soft: rgba(111, 208, 140, 0.14);
   --off: #6b7f7c;
-  --shadow:
-    0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
   --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
   --scrim: rgba(2, 8, 10, 0.62);
   /* Code and logs stay dark in both themes. */
@@ -89,9 +87,7 @@
   --warn-soft: rgba(138, 90, 0, 0.1);
   --ok-soft: rgba(31, 122, 58, 0.1);
   --off: #7d8985;
-  --shadow:
-    0 1px 2px rgba(16, 32, 30, 0.06),
-    0 8px 24px rgba(16, 32, 30, 0.06);
+  --shadow: 0 1px 2px rgba(16, 32, 30, 0.06), 0 8px 24px rgba(16, 32, 30, 0.06);
   --shadow-pop: 0 24px 60px rgba(16, 32, 30, 0.18);
   --scrim: rgba(16, 32, 30, 0.38);
   --t-steel: #2f5fb0;
@@ -589,9 +585,9 @@
   margin-top: 6px;
 }
 
-/* ---- big counter ---- */
+/* ---- big counter (right of a page title) ---- */
 .power {
-  text-align: center;
+  text-align: right;
   position: relative;
 }
 .power .eyebrow {
@@ -599,11 +595,10 @@
   color: var(--muted);
 }
 .power .num {
-  font-size: 2.6rem;
-  line-height: 1;
+  font: 600 2rem/1.1 var(--f-display);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
 }
 
 /* ---- banner link (portfolio hero) ----
@@ -723,6 +718,11 @@ a.banner svg,
 .screen-title .sub,
 .screen-title p {
   margin: 4px 0 0;
+}
+.screen-title h1 {
+  margin: 2px 0 0;
+  font: 600 clamp(1.6rem, 2.4vw, 1.9rem) / 1.15 var(--f-display);
+  letter-spacing: -0.01em;
 }
 .note {
   border: 1.5px dashed var(--field-border);

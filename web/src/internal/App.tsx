@@ -189,7 +189,14 @@ function Shell({
       title: p.route === "dashboard" && down > 0 ? `${down} service${down === 1 ? "" : "s"} down` : undefined,
     })),
     ...(dash.data?.docsUrl
-      ? [{ href: dash.data.docsUrl, label: "Docs", icon: "docs" as const, title: "Docs (its own app, on the Docs LXC)" }]
+      ? [
+          {
+            href: dash.data.docsUrl,
+            label: "Docs",
+            icon: "docs" as const,
+            title: "Docs (its own app, on the Docs LXC)",
+          },
+        ]
       : []),
   ];
   const signOut = auth.mode !== "none" && auth.authenticated ? onLogout : null;
@@ -325,43 +332,48 @@ function Content({
   return (
     <>
       {frame(
-      <div className="page">
-        {route === "config" &&
-          page(
-            "the Config page",
-            "Loading the editor…",
-            <ConfigPage onUnauthorized={onUnauthorized} onSaved={dash.reload} />,
-          )}
-        {route === "budget" &&
-          page("the Budget page", "Loading the budget…", <BudgetPage onUnauthorized={onUnauthorized} />)}
-        {route === "docker" &&
-          page("the Docker page", "Loading Docker…", <DockerPage onUnauthorized={onUnauthorized} />)}
-        {route === "uptime" &&
-          (view ? (
+        <div className="page">
+          {route === "config" &&
             page(
-              "the Uptime page",
-              "Loading uptime…",
-              <UptimePage view={view} statuses={status.map} onUnauthorized={onUnauthorized} />,
-            )
-          ) : (
-            <Loading />
-          ))}
-        {route === "dashboard" &&
-          (dash.error && !view ? (
-            <div className="banner bad" role="alert">
-              {dash.error}{" "}
-              <button className="btn sm" onClick={dash.reload}>
-                Try again
-              </button>
-            </div>
-          ) : !view ? (
-            <Loading>Loading the dashboard…</Loading>
-          ) : (
-            <ErrorBoundary label="the dashboard" inline>
-              <Dashboard view={view} status={status} gotoConfig={() => go("config")} />
-            </ErrorBoundary>
-          ))}
-      </div>,
+              "the Config page",
+              "Loading the editor…",
+              <ConfigPage onUnauthorized={onUnauthorized} onSaved={dash.reload} />,
+            )}
+          {route === "budget" &&
+            page("the Budget page", "Loading the budget…", <BudgetPage onUnauthorized={onUnauthorized} />)}
+          {route === "docker" &&
+            page("the Docker page", "Loading Docker…", <DockerPage onUnauthorized={onUnauthorized} />)}
+          {route === "uptime" &&
+            (view ? (
+              page(
+                "the Uptime page",
+                "Loading uptime…",
+                <UptimePage view={view} statuses={status.map} onUnauthorized={onUnauthorized} />,
+              )
+            ) : (
+              <Loading />
+            ))}
+          {route === "dashboard" &&
+            (dash.error && !view ? (
+              <div className="banner bad" role="alert">
+                {dash.error}{" "}
+                <button className="btn sm" onClick={dash.reload}>
+                  Try again
+                </button>
+              </div>
+            ) : !view ? (
+              <Loading>Loading the dashboard…</Loading>
+            ) : (
+              <ErrorBoundary label="the dashboard" inline>
+                <Dashboard
+                  view={view}
+                  status={status}
+                  gotoConfig={() => go("config")}
+                  gotoUptime={() => go("uptime")}
+                />
+              </ErrorBoundary>
+            ))}
+        </div>,
       )}
       {paletteEl}
     </>
@@ -380,7 +392,10 @@ function LivePill({ state }: { state: StatusStream["state"] }) {
           ? "Signed out"
           : "Reconnecting…";
   return (
-    <span className={"scope live-pill" + (ok ? "" : " warn")} title="This app is only reachable from your LAN and Tailscale">
+    <span
+      className={"scope live-pill" + (ok ? "" : " warn")}
+      title="This app is only reachable from your LAN and Tailscale"
+    >
       <span className="live-dot" aria-hidden="true" />
       <span className="live-txt">{text}</span>
     </span>

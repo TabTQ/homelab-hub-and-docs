@@ -176,7 +176,7 @@ export default function DockerPage({ onUnauthorized }: { onUnauthorized: () => v
           <div className="eyebrow">
             Containers on {hosts.length} host{hosts.length === 1 ? "" : "s"}
           </div>
-          <h1 className="display">Longhouse</h1>
+          <h1 className="display">Docker</h1>
         </div>
         <span className="grow" />
         <div className="pillseg" role="tablist" aria-label="View">

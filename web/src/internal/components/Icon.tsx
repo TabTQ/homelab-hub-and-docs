@@ -23,8 +23,10 @@ export function Icon({ icon, name }: { icon: string | null; name: string }) {
   const s = broken ? { kind: "none" as const } : iconSource(icon);
   const photo =
     !!icon && ((icon.startsWith("/images/") && !icon.startsWith("/images/icons/")) || icon.startsWith("https://"));
+  // A letter badge takes one of four soft tints, chosen from the name so it stays the same between visits.
+  const tint = s.kind === "none" ? ` tint-${[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4}` : "";
   return (
-    <span className={"ico" + (s.kind === "img" && !photo ? " glyph" : "")} aria-hidden="true">
+    <span className={"ico" + (s.kind === "img" && !photo ? " glyph" : "") + tint} aria-hidden="true">
       {s.kind === "img" && <img src={s.src} alt="" loading="lazy" onError={() => setBroken(true)} />}
       {s.kind === "mask" && <MaskIcon src={s.src} onError={() => setBroken(true)} />}
       {s.kind === "none" && initials(name)}
