@@ -83,7 +83,7 @@ class MemberPortConnectorTest {
         for (String path : List.of("/api/auth/status", "/api/dashboard", "/api/admin/config", "/actuator/health", "/wake/mac/00:00:5E:00:53:01", "/node/pve/shutdown")) {
             HttpResponse<String> r = call(http, cookies, "GET", MEMBER_PORT, path, null, false);
             assertThat(r.statusCode()).as(path).isEqualTo(404);
-            assertThat(r.body()).as(path).isEqualTo("{\"error\":\"not_found\"}");
+            assertThat(r.body()).as(path).startsWith("{\"error\":\"not_found\",").contains("\"type\":\"urn:homelab-hub:problem:not_found\"");
         }
         // Encoded characters make no difference: the path must be exactly an allowlisted one.
         assertThat(call(http, cookies, "GET", mainPort, "/api/admin/budget/%70eople", null, false).statusCode()).isEqualTo(403);

@@ -76,14 +76,20 @@ public final class AuthSecurity {
                             .includeSubDomains(false)
                             .requestMatcher(req -> req.isSecure() || policy.secureCookies())))
             .exceptionHandling(e -> e
-                    .authenticationEntryPoint((req, res, ex) -> json(res, HttpStatus.UNAUTHORIZED, "{\"error\":\"unauthenticated\"}"))
-                    .accessDeniedHandler((req, res, ex) -> json(res, HttpStatus.FORBIDDEN, "{\"error\":\"forbidden\"}")));
+                    .authenticationEntryPoint((req, res, ex) -> com.homelabhub.common.web.Problems.write(res, 401, "unauthenticated", "Sign in first."))
+                    .accessDeniedHandler((req, res, ex) -> com.homelabhub.common.web.Problems.write(res, 403, "forbidden", "You may not do this.")));
 
         http.authorizeHttpRequests(a -> {
             if (open != null) {
                 a.requestMatchers(open).permitAll();
             }
             a.requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/**").permitAll();
+            // Every other actuator endpoint (metrics for Prometheus) is for the admin only; with no login there is no admin.
+            if (props.auth().mode() == AuthProperties.Mode.NONE) {
+                a.requestMatchers("/actuator", "/actuator/**").denyAll();
+            } else {
+                a.requestMatchers("/actuator", "/actuator/**").hasRole("ADMIN");
+            }
             switch (props.auth().mode()) {
                 case NONE -> a.anyRequest().permitAll();
                 // EDIT (suggestion 5): reading stays open; every change, the admin area and the power actions need the login.

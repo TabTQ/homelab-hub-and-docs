@@ -51,13 +51,21 @@ class MemberController {
     /** A real bcrypt hash of a random string, compared against when no usable account matches so timing stays equal. */
     private final String dummyHash;
 
-    MemberController(MemberAccounts accounts, MemberPort port, LoginGuard.BcryptSlots bcryptSlots, SecurityContextRepository repo, Clock clock) {
+    MemberController(MemberAccounts accounts, MemberPort port, LoginGuard.BcryptSlots bcryptSlots, SecurityContextRepository repo, Clock clock,
+                     io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.accounts = accounts;
         this.port = port;
         this.guard = new LoginGuard(new LoginRateLimiter(clock), bcryptSlots);
         this.forgotLimiter = new LoginRateLimiter(clock);
         this.repo = repo;
         this.dummyHash = accounts.dummyHash();
+    }
+
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+
+    private void count(AuditLog.Result result) {
+        meters.counter("homelab.login.attempts", "kind", "member", "result", result.name()).increment();
     }
 
     record LoginRequest(String name, String password) {}
@@ -120,6 +128,7 @@ class MemberController {
         try (LoginGuard.Ticket t = guard.enter(key)) {
             if (!t.allowed()) {
                 accounts.auditUnknown("member-login", AuditLog.Result.denied, t.status() == LoginGuard.Status.BUSY ? "busy" : "rate limited", ip, ua);
+                count(AuditLog.Result.denied);
                 return AuthController.tooMany(t);
             }
             found = name.isEmpty() || name.length() > 60 ? Optional.empty() : accounts.findByName(name);
@@ -131,6 +140,7 @@ class MemberController {
             }
         }
         if (!ok) {
+            count(AuditLog.Result.failed);
             if (found.isPresent()) {
                 accounts.audit("member-login", found.get().personId(), AuditLog.Result.failed,
                         !found.get().active() ? "account off" : "wrong password", ip, ua);
@@ -143,6 +153,7 @@ class MemberController {
         openSession(a, req, res);
         accounts.touchLogin(a.personId());
         accounts.audit("member-login", a.personId(), AuditLog.Result.ok, null, ip, ua);
+        count(AuditLog.Result.ok);
         return ResponseEntity.ok(Map.of("authenticated", true, "mustChange", a.mustChange()));
     }
 

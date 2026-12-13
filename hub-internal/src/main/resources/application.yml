@@ -14,6 +14,8 @@ server:
     include-message: never
 
 spring:
+  application:
+    name: hub-internal
   # Requests, @Scheduled jobs and SSE sends run on virtual threads (Java 21). Locks held across I/O are ReentrantLocks,
   # not synchronized, so they do not pin carrier threads.
   threads:
@@ -33,9 +35,18 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus needs the admin login (AuthSecurity); with auth mode none it is refused.
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 logging:
+  # One JSON object per line in Elastic Common Schema, with request.id from the X-Request-Id filter. For plain text
+  # (local development) set HUB_LOG_FORMAT to an empty value; the run-local scripts do.
+  structured:
+    format:
+      console: ${HUB_LOG_FORMAT:ecs}
   level:
     root: INFO
     org.springframework.web: INFO

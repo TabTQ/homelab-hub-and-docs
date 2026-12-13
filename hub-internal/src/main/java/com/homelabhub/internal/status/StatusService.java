@@ -48,6 +48,7 @@ public class StatusService {
     record Plan(Map<String, String> idToKey, Map<String, StatusCheck> checks, int intervalSeconds) {}
 
     private final Checker checker;
+    private final io.micrometer.core.instrument.MeterRegistry meters;
     private final ConfigStore store;
     private final Clock clock;
     private final StatusStream stream;
@@ -73,7 +74,9 @@ public class StatusService {
     public StatusService(Checker checker, ConfigStore store, Clock clock, StatusStream stream,
                          org.springframework.context.ApplicationEventPublisher events,
                          @Value("${hub.status.auto-start:true}") boolean autoStart,
-                         @Value("${hub.status.check-timeout-seconds:8}") int checkTimeoutSeconds) {
+                         @Value("${hub.status.check-timeout-seconds:8}") int checkTimeoutSeconds,
+                         io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.checkTimeoutSeconds = checkTimeoutSeconds;
         this.checker = checker;
         this.store = store;
@@ -212,12 +215,18 @@ public class StatusService {
     }
 
     private CheckResult safely(StatusCheck c) {
+        long start = System.nanoTime();
+        CheckResult r;
         try {
-            CheckResult r = checker.run(c);
-            return r == null ? CheckResult.unknown("no result") : r;
+            r = checker.run(c);
+            r = r == null ? CheckResult.unknown("no result") : r;
         } catch (Throwable t) {
-            return CheckResult.unknown("check crashed: " + t.getClass().getSimpleName());
+            r = CheckResult.unknown("check crashed: " + t.getClass().getSimpleName());
         }
+        // Upstream latency of status checks, by kind and outcome (the target is not a tag: unbounded).
+        meters.timer("homelab.upstream.latency", "source", "status", "kind", c.kind().name().toLowerCase(java.util.Locale.ROOT),
+                "outcome", r.state().name().toLowerCase(java.util.Locale.ROOT)).record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
+        return r;
     }
 
     private void record(Plan p, String key, CheckResult r) {

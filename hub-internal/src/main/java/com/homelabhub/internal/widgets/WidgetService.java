@@ -64,8 +64,11 @@ public class WidgetService {
         return new int[] {cache.size(), locks.size(), clients.size()};
     }
 
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+
     public WidgetService(ConfigStore store, SecretStore secrets, List<WidgetFetcher> fetchers, HostMetrics metrics, Clock clock,
-                         @Value("${hub.widgets.cache-seconds:15}") int cacheSeconds) {
+                         @Value("${hub.widgets.cache-seconds:15}") int cacheSeconds, io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.store = store;
         this.secrets = secrets;
         this.fetchers = fetchers.stream().collect(Collectors.toMap(WidgetFetcher::type, Function.identity()));
@@ -136,7 +139,7 @@ public class WidgetService {
                 return response("ok", type, c, null);
             }
             try {
-                Map<String, Object> data = fetch.get();
+                Map<String, Object> data = timed(type, fetch);
                 Cached fresh = new Cached(data, now);
                 cache.put(key, fresh);
                 return response("ok", type, fresh, null);
@@ -148,6 +151,20 @@ public class WidgetService {
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    /** Upstream latency of widget fetches, by widget type and outcome. */
+    private Map<String, Object> timed(String type, java.util.function.Supplier<Map<String, Object>> fetch) {
+        long start = System.nanoTime();
+        String outcome = "error";
+        try {
+            Map<String, Object> data = fetch.get();
+            outcome = "ok";
+            return data;
+        } finally {
+            meters.timer("homelab.upstream.latency", "source", "widget", "kind", type, "outcome", outcome)
+                    .record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
         }
     }
 

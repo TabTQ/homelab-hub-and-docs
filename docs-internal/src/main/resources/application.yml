@@ -17,6 +17,8 @@ server:
     max-swallow-size: 64MB
 
 spring:
+  application:
+    name: docs-internal
   # Requests, @Scheduled jobs and SSE sends run on virtual threads (Java 21). Locks held across I/O are ReentrantLocks,
   # not synchronized, so they do not pin carrier threads.
   threads:
@@ -40,7 +42,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus needs the admin login (AuthSecurity); with auth mode none it is refused.
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 # The login is the hub's (hub-auth), so its settings keep the hub.* names; the values come from DOCS_* variables.
 hub:
@@ -94,3 +100,10 @@ docs:
     # Run after each backup (sh -c, with BACKUP_PATH set), e.g. restic or rclone to an encrypted remote. Nothing is bundled.
     offbox-command: ${DOCS_BACKUP_OFFBOX_COMMAND:}
     offbox-timeout: ${DOCS_BACKUP_OFFBOX_TIMEOUT:PT1H}
+
+logging:
+  # One JSON object per line in Elastic Common Schema, with request.id from the X-Request-Id filter. For plain text
+  # (local development) set DOCS_LOG_FORMAT to an empty value; the run-local scripts do.
+  structured:
+    format:
+      console: ${DOCS_LOG_FORMAT:ecs}

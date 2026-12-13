@@ -503,6 +503,8 @@ dockerHosts:
 | `PROXMOX_API_TOKEN_FILE` | file holding the Proxmox API token (`user@realm!tokenid=secret`). The compose file sets it to the compose secret `/run/secrets/proxmox_api_token`, read from `deploy/secrets/proxmox_api_token` (`HUB_SECRETS_DIR`). `PROXMOX_API_TOKEN` still works outside compose, but not together with the `_FILE` variant. Docs has the same for `DOCS_CF_API_TOKEN_FILE` and `DOCS_GH_TOKEN_FILE`. |
 | `PROXMOX_TLS_MODE`, `PROXMOX_TLS_FINGERPRINT` | `pinned` (default), `system` or `insecure` |
 | `HUB_INTERNAL_JAVA_OPTS`, `HUB_PUBLIC_JAVA_OPTS` | JVM flags (default heap `-Xmx256m` / `-Xmx160m`) |
+| `HUB_LOG_FORMAT` | console log format of hub-internal and hub-public: `ecs` (default, JSON lines), `logstash`, `gelf`, or empty for plain text. Docs: `DOCS_LOG_FORMAT` |
+| `HUB_BACKUP_OFFBOX_COMMAND`, `HUB_BACKUP_OFFBOX_TIMEOUT` | shell command run after each backup with `$BACKUP_PATH` set (empty = none), and its time limit (`PT1H`). Docs: `DOCS_BACKUP_OFFBOX_*`. See *Operations* |
 | `HUB_TERMINAL_ENABLED` | `true` turns the Terminal page on (default `false`). Ignored when `HUB_AUTH_MODE=none` or no password is set |
 | `HUB_TERMINAL_IDLE_SECONDS`, `HUB_TERMINAL_MAX_SECONDS`, `HUB_TERMINAL_MAX_SESSIONS` | terminal limits: 900 / 7200 / 2 |
 | `HUB_DOCKER_ENABLED` | `true` turns the Docker page on (default `false`). Ignored when `HUB_AUTH_MODE=none` |
@@ -764,7 +766,18 @@ dashboard-icons and Material Design Icons repositories. A missing icon shows a l
   restored from the Config page.
 - **Updates:** rebuild and redeploy. Watchtower is deliberately excluded (label `com.centurylinklabs.watchtower.enable=false`) because the images are built locally and exist in no registry.
 - **Memory limits:** some Raspberry Pi kernels have no memory cgroup, so container `mem_limit` does nothing there. The JVM heap is therefore set explicitly (`-Xmx`).
-- **Logs:** `docker logs hub-internal`. The audit log is in the database (`audit_log`).
+- **Logs:** `docker logs hub-internal`. Every app logs one JSON object per line in Elastic Common Schema (`ecs`), ready for Loki,
+  Elasticsearch or `jq`; set `HUB_LOG_FORMAT=` / `DOCS_LOG_FORMAT=` (empty) for plain text, as the `run-local` scripts do. Each request
+  gets an id: the caller's `X-Request-Id` when it is a plain token of at most 64 characters, otherwise a new UUID. It is sent back in
+  `X-Request-Id` and is the `request.id` field of every log line written while the request ran. The audit log is in the database (`audit_log`).
+- **Metrics:** `hub-internal` and `docs-internal` serve Prometheus metrics at `/actuator/prometheus`, for the signed-in admin only
+  (refused when `HUB_AUTH_MODE=none`, and for members). Besides the JVM, HTTP and pool metrics: `homelab_login_attempts_total{kind=admin|member,result=ok|failed|denied}`,
+  `homelab_upstream_latency_seconds{source=status|widget,kind,outcome}`, `homelab_ssh_duration_seconds{op=command|job|step,outcome}`,
+  and on Docs `homelab_publish_duration_seconds`, `homelab_publish_waiting`, `homelab_publish_stale` and `homelab_publish_pending{target=github}`.
+  A scraper has to send the admin session cookie; if that does not suit you, keep the endpoint for ad hoc checks (`curl -b`).
+- **Error bodies:** every JSON error keeps `error` (a stable code), `message` (a sentence) and extras such as `retryAfterSeconds`, and
+  also carries the RFC 9457 fields `type` (`urn:homelab-hub:problem:<error>`), `title`, `status` and `detail`, as `application/problem+json`.
+  Unexpected errors answer 500 `internal` and say nothing about the cause; the log has it. The legacy wol-server routes keep their own bodies.
 - **Public site stale?** Docs shows *Portfolio out of date* in its top bar; in the portfolio editor a *Retry publishing* button appears if publishing failed (it also retries by itself every 30 s).
 - **Stop Docs but keep the portfolio online:** `docker compose -f deploy/docs/docker-compose.yml stop docs-internal docs-public` (start again with `start`). `hub-public`
   and `cloudflared` keep serving the last snapshot. Stopping the **whole LXC** takes the portfolio offline, and never affects the Pi.

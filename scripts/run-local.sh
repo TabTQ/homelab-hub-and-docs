@@ -10,6 +10,8 @@ ROOT="$PWD"
 JAVA_HOME="${JAVA_HOME:-$(ls -d "$HOME"/tools/jdk-21* 2>/dev/null | tail -1)}"
 if [ -n "$JAVA_HOME" ]; then export JAVA_HOME; fi
 export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH"
+# Plain-text logs here (production logs one ECS JSON object per line); set them to ecs to see the JSON.
+export HUB_LOG_FORMAT="${HUB_LOG_FORMAT-}" DOCS_LOG_FORMAT="${DOCS_LOG_FORMAT-}"
 D="$ROOT/.scratch/e2e-data"
 "$ROOT/scripts/stop-local.sh" >/dev/null 2>&1 || true
 rm -rf "$D" && mkdir -p "$D/config" "$D/images"

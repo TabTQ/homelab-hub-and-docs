@@ -129,6 +129,11 @@ public class GitHubSync {
         }
     }
 
+    /** Sync requests not yet served (for the publish-queue gauge). */
+    public int pendingRequests() {
+        return Math.max(0, generation.get() - done);
+    }
+
     /** The retry button. */
     public Map<String, Object> retry() {
         requestSync();

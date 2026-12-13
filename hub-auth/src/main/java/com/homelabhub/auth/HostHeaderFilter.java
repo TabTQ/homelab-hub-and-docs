@@ -5,7 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -23,7 +23,16 @@ public class HostHeaderFilter extends OncePerRequestFilter {
     /** {@code variable} names the setting in the refusal message: HUB_ALLOWED_HOSTS for the hub, DOCS_ALLOWED_HOSTS for Docs. */
     public HostHeaderFilter(AuthProperties props, @Value("${hub.security.allowed-hosts-variable:HUB_ALLOWED_HOSTS}") String variable) {
         this.allowlist = new HostAllowlist(props.security().allowedHosts());
-        this.refusal = ("{\"error\":\"Invalid Host header. Add the name to " + variable + " if it is yours.\"}").getBytes(StandardCharsets.UTF_8);
+        // "error" keeps its old text (scripts may match on it); "message" and the problem fields come alongside.
+        String text = "Invalid Host header. Add the name to " + variable + " if it is yours.";
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("error", text);
+        body.put("message", text);
+        try {
+            this.refusal = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(com.homelabhub.common.web.Problems.enrich(400, body));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override
@@ -34,7 +43,7 @@ public class HostHeaderFilter extends OncePerRequestFilter {
         // from HTTP/1.0 scripts and embedded devices, which are legitimate legacy callers. Only a WRONG name is refused.
         if (host != null && !allowlist.allows(host)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.setContentType("application/json");
+            response.setContentType("application/problem+json");
             response.getOutputStream().write(refusal);
             return;
         }

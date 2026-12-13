@@ -63,7 +63,7 @@ class DocsApiTest {
     void everythingNeedsTheDocsSession() throws Exception {
         DocsClient anon = new DocsClient(port);
         assertThat(anon.call("GET", "/api/admin/docs/tree", null).statusCode()).isEqualTo(401);
-        assertThat(anon.call("GET", "/api/admin/docs/tree", null).body()).isEqualTo("{\"error\":\"unauthenticated\"}");
+        assertThat(anon.call("GET", "/api/admin/docs/tree", null).body()).startsWith("{\"error\":\"unauthenticated\",").contains("\"type\":\"urn:homelab-hub:problem:unauthenticated\"");
         assertThat(c.cookie("DOCSSESSION")).isNotNull();
         assertThat(c.cookie("HUBSESSION")).isNull();
         assertThat(anon.call("GET", "/api/auth/status", null).body()).contains("\"authenticated\":false");

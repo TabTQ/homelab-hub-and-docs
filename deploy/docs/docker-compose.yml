@@ -21,6 +21,8 @@ services:
     ports:
       - "${DOCS_PORT:-3020}:3020"
     environment:
+      # ecs = one JSON object per line (default); set it to an empty value for plain text.
+      DOCS_LOG_FORMAT: ${DOCS_LOG_FORMAT-ecs}
       DOCS_PORT: 3020
       DOCS_PASSWORD_HASH: "${DOCS_PASSWORD_HASH:?set DOCS_PASSWORD_HASH in deploy/docs/.env (see the Docs setup guide)}"
       DOCS_AUTH_MODE: ${DOCS_AUTH_MODE:-all}
@@ -81,6 +83,8 @@ services:
       - "com.centurylinklabs.watchtower.enable=false"
     # no ports: only cloudflared reaches it
     environment:
+      # ecs = one JSON object per line (default); set it to an empty value for plain text.
+      DOCS_LOG_FORMAT: ${DOCS_LOG_FORMAT-ecs}
       DOCS_PUBLIC_PORT: 3011
       JAVA_TOOL_OPTIONS: ${DOCS_PUBLIC_JAVA_OPTS:--Xmx128m -XX:+UseSerialGC -Xss512k}
     volumes:
@@ -106,6 +110,8 @@ services:
       - "com.centurylinklabs.watchtower.enable=false"
     # no ports: only cloudflared reaches it
     environment:
+      # ecs = one JSON object per line (default); set it to an empty value for plain text.
+      HUB_LOG_FORMAT: ${HUB_LOG_FORMAT-ecs}
       HUB_PUBLIC_PORT: 3011
       JAVA_TOOL_OPTIONS: ${HUB_PUBLIC_JAVA_OPTS:--Xmx160m -XX:+UseSerialGC -Xss512k}
     volumes:

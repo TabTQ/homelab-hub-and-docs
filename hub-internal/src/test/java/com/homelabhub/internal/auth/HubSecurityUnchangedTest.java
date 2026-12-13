@@ -77,13 +77,13 @@ class HubSecurityUnchangedTest {
 
     @Test
     void errorBodiesAreTheSame() throws Exception {
-        assertThat(send(req("/api/me")).body()).isEqualTo("{\"error\":\"unauthenticated\"}");
+        assertThat(send(req("/api/me")).body()).startsWith("{\"error\":\"unauthenticated\",").contains("\"type\":\"urn:homelab-hub:problem:unauthenticated\"");
         String wrongHost = raw("GET /api/auth/status HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n");
         assertThat(wrongHost).startsWith("HTTP/1.1 400");
-        assertThat(wrongHost).contains("{\"error\":\"Invalid Host header. Add the name to HUB_ALLOWED_HOSTS if it is yours.\"}");
+        assertThat(wrongHost).contains("{\"error\":\"Invalid Host header. Add the name to HUB_ALLOWED_HOSTS if it is yours.\",\"message\"");
         HttpResponse<String> wrong = send(req("/api/auth/login").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"password\":\"nope\"}")));
-        assertThat(wrong.body()).isEqualTo("{\"error\":\"invalid_credentials\"}");
+        assertThat(wrong.body()).startsWith("{\"error\":\"invalid_credentials\",").contains("\"type\":\"urn:homelab-hub:problem:invalid_credentials\"");
     }
 
     /** java.net.http refuses to set Host, so a foreign Host goes over a plain socket. */

@@ -61,6 +61,7 @@ public class DocsPublisher {
     private final PageRenderer renderer;
     private final GitHubSync github;
     private final ReentrantLock lock = new ReentrantLock();
+    private final io.micrometer.core.instrument.MeterRegistry meters;
     private final Map<Path, Instant> garbageSince = new HashMap<>();
     private volatile Status status = new Status(false, null, "not published yet", null);
 
@@ -68,7 +69,16 @@ public class DocsPublisher {
     volatile int failAfterStep = 0;
 
     public DocsPublisher(PageRenderer renderer, ObjectMapper json, Clock clock, BlobStore blobs, DocsProperties props,
-                          CloudflareRoutes routes, GitHubSync github) {
+                          CloudflareRoutes routes, GitHubSync github, io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
+        // The publish queue: requests waiting for the one running publish, whether the public site is behind, and GitHub
+        // syncs requested but not yet done.
+        io.micrometer.core.instrument.Gauge.builder("homelab.publish.waiting", lock, ReentrantLock::getQueueLength)
+                .tag("target", "docs").description("Publishes waiting for the running one").register(meters);
+        io.micrometer.core.instrument.Gauge.builder("homelab.publish.stale", this, p -> p.status.upToDate() ? 0 : 1)
+                .tag("target", "docs").description("1 while the public Docs site is out of date").register(meters);
+        io.micrometer.core.instrument.Gauge.builder("homelab.publish.pending", github, GitHubSync::pendingRequests)
+                .tag("target", "github").description("GitHub syncs requested and not yet done").register(meters);
         this.renderer = renderer;
         this.github = github;
         this.json = json;
@@ -95,6 +105,8 @@ public class DocsPublisher {
     /** @return true when the public side now matches the database */
     public boolean publish() {
         lock.lock();
+        long start = System.nanoTime();
+        boolean ok = false;
         try {
             Instant now = clock.instant();
             try {
@@ -102,6 +114,7 @@ public class DocsPublisher {
                 write(b, now);
                 status = new Status(true, now, null, now);
                 routes.requestSync(b.hosts().keySet()); // queued: a Cloudflare problem never fails the snapshot
+                ok = true;
                 return true;
             } catch (IOException | RuntimeException e) {
                 log.error("Could not update the public docs in {}: {}", dir, e.toString());
@@ -109,6 +122,8 @@ public class DocsPublisher {
                 return false;
             }
         } finally {
+            meters.timer("homelab.publish.duration", "target", "docs", "outcome", ok ? "ok" : "failed")
+                    .record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
             lock.unlock();
             github.requestSync(); // queued, never throws: a GitHub problem never fails or delays the local publish
         }

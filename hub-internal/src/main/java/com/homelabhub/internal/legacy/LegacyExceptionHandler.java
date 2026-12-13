@@ -15,6 +15,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 /** Error bodies of the legacy API: {"error","message","details"}. Scoped to the legacy controller only. */
 @RestControllerAdvice(assignableTypes = LegacyController.class)
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE) // before the hub-wide advice
 class LegacyExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(LegacyExceptionHandler.class);

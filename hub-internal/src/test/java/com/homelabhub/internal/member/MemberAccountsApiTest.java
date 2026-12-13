@@ -456,7 +456,7 @@ class MemberAccountsApiTest {
             for (RequestPostProcessor who : new RequestPostProcessor[] {req -> { req.setSession(m.session()); return req; }, user("admin")}) {
                 MockHttpServletResponse res = mvc.perform(b.with(onMemberPort()).with(who).with(csrf()).with(from(m.ip()))).andReturn().getResponse();
                 assertThat(res.getStatus()).as("%s %s", r[0], r[1]).isEqualTo(404);
-                assertThat(res.getContentAsString()).isEqualTo("{\"error\":\"not_found\"}");
+                assertThat(res.getContentAsString()).startsWith("{\"error\":\"not_found\",").contains("\"type\":\"urn:homelab-hub:problem:not_found\"");
             }
         }
         // What does exist on that port.

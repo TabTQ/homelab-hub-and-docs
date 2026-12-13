@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -22,8 +21,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class OriginCheckFilter extends OncePerRequestFilter {
 
     static final Set<String> SAFE = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
-    private static final byte[] REFUSAL = ("{\"error\":\"bad_origin\",\"message\":\"This request did not come from a page of this "
-            + "dashboard. Open the dashboard by a name listed in the allowed hosts and try again.\"}").getBytes(StandardCharsets.UTF_8);
+    private static final String REFUSAL = "This request did not come from a page of this "
+            + "dashboard. Open the dashboard by a name listed in the allowed hosts and try again.";
 
     private final HostAllowlist allowlist;
 
@@ -40,9 +39,7 @@ public final class OriginCheckFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (!acceptable(request.getHeader("Origin"), request.getHeader("Referer"), request.getHeader("Host"), allowlist)) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType("application/json");
-            response.getOutputStream().write(REFUSAL);
+            com.homelabhub.common.web.Problems.write(response, HttpServletResponse.SC_FORBIDDEN, "bad_origin", REFUSAL);
             return;
         }
         chain.doFilter(request, response);

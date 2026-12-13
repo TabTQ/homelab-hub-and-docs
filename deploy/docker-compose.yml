@@ -16,6 +16,8 @@ services:
       - "com.homelabhub.self=true"
     network_mode: host
     environment:
+      # ecs = one JSON object per line (default); set it to an empty value for plain text.
+      HUB_LOG_FORMAT: ${HUB_LOG_FORMAT-ecs}
       HUB_PORT: ${HUB_PORT:-3010}
       HUB_PASSWORD_HASH: "${HUB_PASSWORD_HASH:?set HUB_PASSWORD_HASH in deploy/.env (see README)}"
       HUB_ALLOWED_HOSTS: ${HUB_ALLOWED_HOSTS:-}

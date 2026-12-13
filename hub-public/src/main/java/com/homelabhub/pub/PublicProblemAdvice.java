@@ -1,0 +1,8 @@
+package com.homelabhub.pub;
+
+import com.homelabhub.common.web.ApiProblemAdvice;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** RFC 9457 fields on JSON error bodies; unexpected errors answered without their cause. */
+@RestControllerAdvice
+class PublicProblemAdvice extends ApiProblemAdvice {}

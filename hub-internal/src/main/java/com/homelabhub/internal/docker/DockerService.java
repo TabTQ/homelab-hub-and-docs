@@ -53,7 +53,8 @@ class DockerService {
     private final AtomicInteger followers = new AtomicInteger();
 
     DockerService(DockerFeature feature, DockerSessionPool pool, SshConnector connector, DockerJobs jobs, DockerAudit audit,
-                  ConfirmationTokens tokens, JdbcClient jdbc, StepUp stepUp) {
+                  ConfirmationTokens tokens, JdbcClient jdbc, StepUp stepUp, io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.feature = feature;
         this.pool = pool;
         this.connector = connector;
@@ -65,6 +66,29 @@ class DockerService {
     }
 
     // ---- hosts and running commands -------------------------------------------------------------------------------
+
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+
+    @FunctionalInterface
+    interface SshCall {
+        SshExec.Result run() throws JSchException, IOException, SshExec.Timeout;
+    }
+
+    /** Times one SSH command: homelab.ssh.duration{op=command|job|step, outcome=ok|failed|timeout|error}. */
+    private SshExec.Result ssh(String op, SshCall call) throws JSchException, IOException, SshExec.Timeout {
+        long start = System.nanoTime();
+        String outcome = "error";
+        try {
+            SshExec.Result r = call.run();
+            outcome = r.ok() ? "ok" : "failed";
+            return r;
+        } catch (SshExec.Timeout t) {
+            outcome = "timeout";
+            throw t;
+        } finally {
+            meters.timer("homelab.ssh.duration", "op", op, "outcome", outcome).record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
+        }
+    }
 
     DockerHostSpec host(String id) {
         if (!feature.enabled()) {
@@ -88,7 +112,7 @@ class DockerService {
                 throw fromSsh(e);
             }
             try {
-                return SshExec.run(s, command, stdin, timeoutMillis, MAX_OUTPUT, null, null);
+                return ssh("command", () -> SshExec.run(s, command, stdin, timeoutMillis, MAX_OUTPUT, null, null));
             } catch (JSchException e) {
                 // The channel could not be opened (typically a pooled session that went stale), so the command never ran:
                 // safe to retry once on a fresh session.
@@ -634,7 +658,7 @@ class DockerService {
         }
         try {
             out.accept("$ " + op.command().replace(" 2>&1", "") + "\n");
-            SshExec.Result r = SshExec.run(s, op.command(), op.stdin(), feature.props().jobTimeoutSeconds() * 1000L, MAX_OUTPUT, out, null);
+            SshExec.Result r = ssh("job", () -> SshExec.run(s, op.command(), op.stdin(), feature.props().jobTimeoutSeconds() * 1000L, MAX_OUTPUT, out, null));
             if (!r.ok()) {
                 DockerException f = failure(h, r);
                 throw new DockerException(f.status(), f.code(), f.code().equals("docker_failed")
@@ -667,7 +691,7 @@ class DockerService {
                 String detail;
                 boolean ok;
                 try {
-                    SshExec.Result r = SshExec.run(s, step.command(), null, timeoutMillis() * 4, MAX_OUTPUT, out, null);
+                    SshExec.Result r = ssh("step", () -> SshExec.run(s, step.command(), null, timeoutMillis() * 4, MAX_OUTPUT, out, null));
                     ok = r.ok();
                     detail = ok ? null : firstLines(r.all(), 3);
                 } catch (SshExec.Timeout e) {

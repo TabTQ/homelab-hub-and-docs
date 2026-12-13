@@ -99,7 +99,9 @@ public class AuthController {
     public static ResponseEntity<Map<String, Object>> tooMany(LoginGuard.Ticket t) {
         String code = t.status() == LoginGuard.Status.BUSY ? "busy" : "too_many_attempts";
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", String.valueOf(t.retryAfterSeconds()))
-                .body(Map.of("error", code, "retryAfterSeconds", t.retryAfterSeconds()));
+                .body(Map.of("error", code, "retryAfterSeconds", t.retryAfterSeconds(), "message", code.equals("busy")
+                        ? "The server is busy checking other logins. Try again in a moment."
+                        : "Too many attempts. Try again in " + t.retryAfterSeconds() + " seconds."));
     }
 
     @PostMapping("/auth/logout")
