@@ -22,6 +22,8 @@ COPY hub-snapshot/ hub-snapshot/
 COPY web-common/ web-common/
 COPY hub-auth/ hub-auth/
 COPY hub-internal/pom.xml hub-internal/pom.xml
+# Only the hub's migrations, for the docs-internal tests that check the portfolio tables match the hub's schema.
+COPY hub-internal/src/main/resources/db/migration/ hub-internal/src/main/resources/db/migration/
 COPY hub-public/ hub-public/
 COPY docs-internal/ docs-internal/
 COPY docs-public/ docs-public/
