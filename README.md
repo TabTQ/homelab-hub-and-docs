@@ -108,6 +108,9 @@ serves nothing public. The **Docs LXC** runs `docs-internal` (the Docs editor an
 - Month summary: per person paid, share, this month, carried in, settled, to settle; **who pays whom** (a short list of
   transfers, netted across everyone); unpaid balances **carry over**. **Mark paid** records a payment, including a part payment.
 - **PDF export** for this month, any month or any date range, shared from the phone's share sheet (download as a fallback).
+- **Change history**: every add, edit and delete of an expense is kept with who did it, when, and the entry before and after
+  (`GET /api/admin/budget/expenses/{id}/history`). Deleting an expense is a soft delete: it stops counting but keeps its history.
+  A ledger member with *can add* can only record payments they made themselves; the admin can record anyone's.
 - Nothing runs unless the page is open: the page is a separate lazy-loaded chunk, with no polling and no server-side job.
 
 **Portfolio** (moved to the Docs LXC; the hub keeps a card with a link to the editor and to the public site)
@@ -333,7 +336,9 @@ the budget; a test checks that).
 
 Budget tables (`V4__budget.sql`): money is stored as **integer paise**, never floating point. Each expense stores its per-person
 shares (so adding a person later never changes old expenses). A generated recurring entry keeps a link to its definition; when it
-is deleted a skip row stops it being created again. Migration `V3` is deliberately left free for the planned Terminal feature,
+is deleted a skip row stops it being created again. Since `V8__budget_expense_history.sql`, a delete sets `deleted_at` instead of removing the row, and
+`budget_expense_history` keeps one row per add, edit and delete (actor, time, before/after JSON); the migration gives every existing
+expense one `add` row from its `created_at` and `created_by`. Migration `V3` is deliberately left free for the planned Terminal feature,
 and Flyway runs with `out-of-order` enabled so that a `V3` added later still applies on a database that already has `V4`.
 
 ## Configuration
@@ -576,7 +581,7 @@ Everything under `/api` (except `/api/auth/*` and legacy routes) needs a session
 | Backups | `GET/POST /api/admin/backups` |
 | Terminal | `GET /api/admin/terminal/config`, `POST /api/admin/terminal/sessions` (step-up, returns a ticket), `GET /api/admin/terminal/audit`, WebSocket `/api/admin/terminal/ws` |
 | Docker | `GET /api/admin/docker/config`, per host `GET .../hosts/{id}/containers`, `.../stats`, `.../networks`, `.../containers/{cid}/logs?tail=`, `.../logs/stream` (SSE), `POST .../containers/{cid}/{start\|stop\|restart\|remove\|update}/prepare`, stacks `GET/POST .../hosts/{id}/stacks`, `GET/PUT .../stacks/{name}`, `GET .../stacks/{name}/versions`, `POST .../stacks/{name}/{deploy\|pull\|stop\|down\|delete}/prepare[?volumes=true]`, `POST .../hosts/{id}/run/prepare`, then `POST /api/admin/docker/confirm` `{token, typed, password}` (`password` when the prepare answer has `"stepUp": true`); `GET .../jobs/{id}`, `GET .../jobs`, `GET .../audit` |
-| Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`, `GET .../export.csv?from&to` (one row per entry, one share column per person, formula-safe). All amounts are integer paise. |
+| Budget | `GET/POST /api/admin/budget/people`, `PUT .../people/{id}`, `POST .../months/{yyyy-MM}/open` (month view; creates due recurring entries), `GET .../history`, `POST .../expenses`, `PUT/DELETE .../expenses/{id}` (DELETE is a soft delete), `GET .../expenses/{id}/history`, `GET/POST .../recurring`, `PUT/DELETE .../recurring/{id}`, `POST .../settlements`, `DELETE .../settlements/{id}`, `GET .../statement?from&to`, `GET .../export.pdf?from&to`, `GET .../export.csv?from&to` (one row per entry, one share column per person, formula-safe). All amounts are integer paise. |
 | Legacy (key or allowed address, no login) | `GET /wake/mac/{mac}`, `POST /wake`, `GET/POST /toggle...`, `POST /node/{node}/shutdown`, `POST /node/{node}/reboot` |
 | Public (`hub-public`, on the Docs LXC) | `GET /api/public/portfolio`, `GET /api/public/health` |
 

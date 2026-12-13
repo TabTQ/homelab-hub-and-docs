@@ -95,7 +95,7 @@ class BudgetApiTest {
 
     @BeforeEach
     void clean() {
-        for (String t : List.of("budget_settlements", "budget_expense_shares", "budget_expenses", "budget_recurring_skips",
+        for (String t : List.of("budget_expense_history", "budget_settlements", "budget_expense_shares", "budget_expenses", "budget_recurring_skips",
                 "budget_recurring_people", "budget_recurring", "budget_people")) {
             jdbc.update("DELETE FROM " + t);
         }
@@ -458,6 +458,62 @@ class BudgetApiTest {
         assertThat(send(put(B + "/expenses/" + e.get("id").asLong()), edit).body().get("errors").has("version")).isTrue();
         assertThat(send(put(B + "/expenses/12345"), Map.of("version", 0)).status()).isEqualTo(404);
         assertThat(send(delete(B + "/expenses/12345"), null).status()).isEqualTo(404);
+    }
+
+    @Test
+    void addEditAndDeleteAreRecordedAndDeleteIsSoft() throws Exception {
+        long a = person("Anu"), r = person("Ravi");
+        JsonNode added = ok(post(B + "/expenses"), expense("Milk", 1000, a, "2026-09", 5, List.of(a, r)));
+        long id = added.get("id").asLong();
+        assertThat(added.get("changedBy").asText()).isEqualTo("admin");
+        assertThat(added.get("changedAt").asText()).isEqualTo("2026-09-26T06:00:00Z");
+        assertThat(added.get("changedByPersonId").isNull()).isTrue();
+
+        clock.now = Instant.parse("2026-09-27T08:30:00Z");
+        Map<String, Object> edit = new LinkedHashMap<>(expense("Milk and eggs", 1500, r, "2026-09", 6, List.of(a, r)));
+        edit.put("version", added.get("version").asInt());
+        JsonNode edited = ok(put(B + "/expenses/" + id), edit);
+        assertThat(edited.get("changedAt").asText()).isEqualTo("2026-09-27T08:30:00Z");
+
+        clock.now = Instant.parse("2026-09-28T09:00:00Z");
+        ok(delete(B + "/expenses/" + id), null);
+
+        // Soft: the row is still there, but it counts nowhere and cannot be edited or deleted again.
+        assertThat(jdbc.queryForObject("SELECT deleted_at FROM budget_expenses WHERE id = ?", String.class, id)).isEqualTo("2026-09-28T09:00:00Z");
+        JsonNode month = ok(get(B + "/months/2026-09"), null);
+        assertThat(month.get("expenses")).isEmpty();
+        assertThat(month.get("statement").get("expenseCount").asLong()).isZero();
+        assertThat(ok(get(B + "/people"), null).get(0).get("expenseCount").asLong()).isZero();
+        assertThat(send(delete(B + "/expenses/" + id), null).status()).isEqualTo(404);
+        edit.put("version", edited.get("version").asInt() + 1);
+        assertThat(send(put(B + "/expenses/" + id), edit).status()).isEqualTo(404);
+
+        JsonNode h = ok(get(B + "/expenses/" + id + "/history"), null);
+        assertThat(h).hasSize(3);
+        assertThat(h.get(0).get("action").asText()).isEqualTo("add");
+        assertThat(h.get(0).get("before").isNull()).isTrue();
+        assertThat(h.get(0).get("after").get("name").asText()).isEqualTo("Milk");
+        assertThat(h.get(1).get("action").asText()).isEqualTo("edit");
+        assertThat(h.get(1).get("before").get("amountPaise").asLong()).isEqualTo(1000);
+        assertThat(h.get(1).get("after").get("amountPaise").asLong()).isEqualTo(1500);
+        assertThat(h.get(1).get("after").get("paidBy").asLong()).isEqualTo(r);
+        assertThat(h.get(1).get("after").get("shares")).hasSize(2);
+        assertThat(h.get(2).get("action").asText()).isEqualTo("delete");
+        assertThat(h.get(2).get("changedAt").asText()).isEqualTo("2026-09-28T09:00:00Z");
+        assertThat(h.get(2).get("after").isNull()).isTrue();
+        assertThat(h).allSatisfy(e -> assertThat(e.get("changedBy").asText()).isEqualTo("admin"));
+        assertThat(send(get(B + "/expenses/999999/history"), null).status()).isEqualTo(404);
+    }
+
+    @Test
+    void generatedEntriesAreRecordedAsSystem() throws Exception {
+        long a = person("Anu");
+        ok(post(B + "/recurring"), recurring("Rent", 1000, a, List.of(a), "2026-09", null, null));
+        JsonNode e = open("2026-09").get("expenses").get(0);
+        assertThat(e.get("changedBy").asText()).isEqualTo("system");
+        JsonNode h = ok(get(B + "/expenses/" + e.get("id").asLong() + "/history"), null);
+        assertThat(h).hasSize(1);
+        assertThat(h.get(0).get("after").get("recurringMonth").asText()).isEqualTo("2026-09");
     }
 
     @Test

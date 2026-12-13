@@ -45,8 +45,11 @@ public class BudgetLedger {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ZoneId zone;
+    private final ExpenseHistory history;
 
-    public BudgetLedger(JdbcClient jdbc, TransactionTemplate tx, Clock clock, @Value("${hub.budget.zone:Asia/Kolkata}") String zone) {
+    public BudgetLedger(JdbcClient jdbc, TransactionTemplate tx, Clock clock, @Value("${hub.budget.zone:Asia/Kolkata}") String zone,
+                        ExpenseHistory history) {
+        this.history = history;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
@@ -142,6 +145,7 @@ public class BudgetLedger {
                 List<Long> people = jdbc.sql("SELECT person_id FROM budget_recurring_people WHERE recurring_id = ? ORDER BY person_id")
                         .param(d.id()).query(Long.class).list();
                 insertShares(expenseId, Splitter.split(amount, people));
+                history.record(expenseId, "add", ExpenseHistory.Actor.SYSTEM, null, expense(expenseId));
                 n++;
             }
             return n;
@@ -210,9 +214,9 @@ public class BudgetLedger {
         String lo = from == null ? "0000-00-00" : from.toString();
         String hi = to.toString();
         Map<Long, long[]> t = new HashMap<>();
-        collect(t, 0, "SELECT paid_by, SUM(amount_paise) FROM budget_expenses WHERE expense_date BETWEEN ? AND ? GROUP BY paid_by", lo, hi);
+        collect(t, 0, "SELECT paid_by, SUM(amount_paise) FROM budget_expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ? GROUP BY paid_by", lo, hi);
         collect(t, 1, "SELECT s.person_id, SUM(s.share_paise) FROM budget_expense_shares s JOIN budget_expenses e ON e.id = s.expense_id "
-                + "WHERE e.expense_date BETWEEN ? AND ? GROUP BY s.person_id", lo, hi);
+                + "WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ? AND ? GROUP BY s.person_id", lo, hi);
         collect(t, 2, "SELECT from_person, SUM(amount_paise) FROM budget_settlements WHERE settled_on BETWEEN ? AND ? GROUP BY from_person", lo, hi);
         collect(t, 3, "SELECT to_person, SUM(amount_paise) FROM budget_settlements WHERE settled_on BETWEEN ? AND ? GROUP BY to_person", lo, hi);
         Map<Long, Totals> out = new HashMap<>();
@@ -230,29 +234,38 @@ public class BudgetLedger {
     List<Expense> expenses(LocalDate from, LocalDate to) {
         Map<Long, List<Share>> shares = new HashMap<>();
         jdbc.sql("SELECT s.expense_id, s.person_id, s.share_paise FROM budget_expense_shares s JOIN budget_expenses e ON e.id = s.expense_id "
-                        + "WHERE e.expense_date BETWEEN ? AND ? ORDER BY s.expense_id, s.person_id")
+                        + "WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ? AND ? ORDER BY s.expense_id, s.person_id")
                 .params(from.toString(), to.toString()).query((rs, n) -> {
                     shares.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(new Share(rs.getLong(2), rs.getLong(3)));
                     return null;
                 }).list();
-        return jdbc.sql("SELECT id, name, amount_paise, paid_by, expense_date, day_set, recurring_id, recurring_month, version, created_by "
-                        + "FROM budget_expenses WHERE expense_date BETWEEN ? AND ? ORDER BY expense_date, id")
+        return jdbc.sql(EXPENSE_SELECT + "WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ? AND ? ORDER BY e.expense_date, e.id")
                 .params(from.toString(), to.toString())
-                .query((rs, n) -> new Expense(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getString(5),
-                        rs.getInt(6) == 1, (Long) longOrNull(rs.getObject(7)), rs.getString(8), rs.getInt(9),
-                        shares.getOrDefault(rs.getLong(1), List.of()), (Long) longOrNull(rs.getObject(10))))
+                .query((rs, n) -> expenseRow(rs, shares.getOrDefault(rs.getLong(1), List.of())))
                 .list();
     }
 
     Expense expense(long id) {
         List<Share> shares = jdbc.sql("SELECT person_id, share_paise FROM budget_expense_shares WHERE expense_id = ? ORDER BY person_id")
                 .param(id).query((rs, n) -> new Share(rs.getLong(1), rs.getLong(2))).list();
-        return jdbc.sql("SELECT id, name, amount_paise, paid_by, expense_date, day_set, recurring_id, recurring_month, version, created_by "
-                        + "FROM budget_expenses WHERE id = ?")
+        return jdbc.sql(EXPENSE_SELECT + "WHERE e.id = ? AND e.deleted_at IS NULL")
                 .param(id)
-                .query((rs, n) -> new Expense(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getString(5),
-                        rs.getInt(6) == 1, (Long) longOrNull(rs.getObject(7)), rs.getString(8), rs.getInt(9), shares, (Long) longOrNull(rs.getObject(10))))
+                .query((rs, n) -> expenseRow(rs, shares))
                 .optional().orElseThrow(() -> new java.util.NoSuchElementException("No such expense"));
+    }
+
+    /** Every column of an entry plus its latest history row (who changed it last, and when). */
+    private static final String EXPENSE_SELECT = """
+            SELECT e.id, e.name, e.amount_paise, e.paid_by, e.expense_date, e.day_set, e.recurring_id, e.recurring_month, e.version,
+                   e.created_by, h.changed_at, h.actor_kind, h.actor_person
+            FROM budget_expenses e
+            LEFT JOIN budget_expense_history h ON h.id = (SELECT MAX(x.id) FROM budget_expense_history x WHERE x.expense_id = e.id)
+            """;
+
+    private static Expense expenseRow(java.sql.ResultSet rs, List<Share> shares) throws java.sql.SQLException {
+        return new Expense(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getString(5),
+                rs.getInt(6) == 1, (Long) longOrNull(rs.getObject(7)), rs.getString(8), rs.getInt(9), shares, (Long) longOrNull(rs.getObject(10)),
+                rs.getString(11), rs.getString(12), (Long) longOrNull(rs.getObject(13)));
     }
 
     List<Settlement> settlements(LocalDate from, LocalDate to) {
@@ -270,7 +283,7 @@ public class BudgetLedger {
         for (YearMonth m : RecurringPlanner.months(from, to)) {
             byMonth.put(m.toString(), new LinkedHashMap<>());
         }
-        jdbc.sql("SELECT substr(expense_date, 1, 7), paid_by, SUM(amount_paise) FROM budget_expenses WHERE expense_date BETWEEN ? AND ? "
+        jdbc.sql("SELECT substr(expense_date, 1, 7), paid_by, SUM(amount_paise) FROM budget_expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ? "
                         + "GROUP BY 1, 2 ORDER BY 1, 2")
                 .params(from.atDay(1).toString(), to.atEndOfMonth().toString()).query((rs, n) -> {
                     byMonth.get(rs.getString(1)).put(Long.toString(rs.getLong(2)), rs.getLong(3));

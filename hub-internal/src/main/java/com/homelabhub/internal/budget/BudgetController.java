@@ -160,13 +160,22 @@ class BudgetController {
 
     @PutMapping("/expenses/{id}")
     Expense updateExpense(@PathVariable long id, @RequestBody Map<String, Object> body) {
-        return service.updateExpense(id, body);
+        MemberPrincipal m = member();
+        return service.updateExpense(id, body, m == null ? null : m.personId());
     }
 
+    /** Soft delete: the entry stops counting but keeps its history (see {@link #expenseHistory}). */
     @DeleteMapping("/expenses/{id}")
     Map<String, Object> deleteExpense(@PathVariable long id) {
-        service.deleteExpense(id);
+        MemberPrincipal m = member();
+        service.deleteExpense(id, m == null ? null : m.personId());
         return Map.of("deleted", id);
+    }
+
+    /** Who added, changed and deleted an entry, and when, with the entry before and after each change. Oldest first. */
+    @GetMapping("/expenses/{id}/history")
+    List<BudgetModels.HistoryEntry> expenseHistory(@PathVariable long id) {
+        return service.expenseHistory(id);
     }
 
     // ---------------------------------------------------------------- recurring

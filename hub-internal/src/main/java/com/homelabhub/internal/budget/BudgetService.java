@@ -63,8 +63,10 @@ public class BudgetService {
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final BudgetLedger ledger;
+    private final ExpenseHistory history;
 
-    public BudgetService(JdbcClient jdbc, TransactionTemplate tx, BudgetLedger ledger) {
+    public BudgetService(JdbcClient jdbc, TransactionTemplate tx, BudgetLedger ledger, ExpenseHistory history) {
+        this.history = history;
         this.jdbc = jdbc;
         this.tx = tx;
         this.ledger = ledger;
@@ -75,8 +77,8 @@ public class BudgetService {
     public List<Person> people() {
         return jdbc.sql("""
                 SELECT p.id, p.name, p.archived, p.version,
-                  (SELECT COUNT(*) FROM budget_expenses e WHERE e.paid_by = p.id
-                     OR EXISTS (SELECT 1 FROM budget_expense_shares s WHERE s.expense_id = e.id AND s.person_id = p.id)),
+                  (SELECT COUNT(*) FROM budget_expenses e WHERE e.deleted_at IS NULL AND (e.paid_by = p.id
+                     OR EXISTS (SELECT 1 FROM budget_expense_shares s WHERE s.expense_id = e.id AND s.person_id = p.id))),
                   (SELECT COUNT(*) FROM budget_recurring r WHERE r.paid_by = p.id
                      OR EXISTS (SELECT 1 FROM budget_recurring_people rp WHERE rp.recurring_id = r.id AND rp.person_id = p.id)),
                   a.person_id, a.can_add, a.disabled, a.must_change, a.reset_requested_at, a.last_login_at
@@ -161,8 +163,11 @@ public class BudgetService {
 
     private record ExpenseInput(String name, long amount, long paidBy, LocalDate date, boolean daySet, List<Long> split) {}
 
-    /** Validates an expense body. People already on {@code existing} may stay even if they were archived since. */
-    private ExpenseInput expenseInput(Map<String, Object> body, Expense existing, Check c) {
+    /**
+     * Validates an expense body. People already on {@code existing} may stay even if they were archived since. A member
+     * ({@code memberId} not null) may only record what they paid themselves; the admin may record anyone's payment.
+     */
+    private ExpenseInput expenseInput(Map<String, Object> body, Expense existing, Check c, Long memberId) {
         String name = c.text("name", 100, true, "Payment name");
         Long amount = c.paise("amountPaise");
         Long paidBy = c.id("paidBy", "Choose who paid.");
@@ -186,6 +191,9 @@ public class BudgetService {
         if (paidBy != null && Boolean.TRUE.equals(people.get(paidBy)) && !allowedArchived.contains(paidBy)) {
             c.fail("paidBy", "That person is archived. Restore them first.");
         }
+        if (paidBy != null && memberId != null && !paidBy.equals(memberId)) {
+            c.fail("paidBy", "You can only record payments you made yourself. Ask the admin to record someone else's.");
+        }
         if (split != null) {
             for (Long id : split) {
                 if (Boolean.TRUE.equals(people.get(id)) && !allowedArchived.contains(id)) {
@@ -204,23 +212,32 @@ public class BudgetService {
 
     /** {@code createdBy} is the person id of the member who adds it, or null for the admin. */
     public Expense addExpense(Map<String, Object> body, Long createdBy) {
-        ExpenseInput in = expenseInput(body, null, new Check(body));
+        ExpenseInput in = expenseInput(body, null, new Check(body), createdBy);
         long id = tx.execute(st -> {
             jdbc.sql("INSERT INTO budget_expenses (name, amount_paise, paid_by, expense_date, day_set, created_by) VALUES (?, ?, ?, ?, ?, ?)")
                     .params(in.name(), in.amount(), in.paidBy(), in.date().toString(), in.daySet() ? 1 : 0, createdBy).update();
             long newId = jdbc.sql("SELECT last_insert_rowid()").query(Long.class).single();
             ledger.insertShares(newId, Splitter.split(in.amount(), in.split()));
+            history.record(newId, "add", ExpenseHistory.Actor.of(createdBy), null, ledger.expense(newId));
             return newId;
         });
         return ledger.expense(id);
     }
 
-    /** Edits one entry only; a generated entry keeps its recurring link, so it is not created again (D8). */
+    /** As the admin. */
     public Expense updateExpense(long id, Map<String, Object> body) {
+        return updateExpense(id, body, null);
+    }
+
+    /**
+     * Edits one entry only; a generated entry keeps its recurring link, so it is not created again (D8). {@code memberId}
+     * is the member making the change, or null for the admin.
+     */
+    public Expense updateExpense(long id, Map<String, Object> body, Long memberId) {
         Expense existing = ledger.expense(id);
         Check c = new Check(body);
         Integer version = c.version();
-        ExpenseInput in = expenseInput(body, existing, c);
+        ExpenseInput in = expenseInput(body, existing, c, memberId);
         tx.executeWithoutResult(st -> {
             int n = jdbc.sql("UPDATE budget_expenses SET name = ?, amount_paise = ?, paid_by = ?, expense_date = ?, day_set = ?, "
                             + "version = version + 1 WHERE id = ? AND version = ?")
@@ -230,20 +247,39 @@ public class BudgetService {
             }
             jdbc.sql("DELETE FROM budget_expense_shares WHERE expense_id = ?").param(id).update();
             ledger.insertShares(id, Splitter.split(in.amount(), in.split()));
+            history.record(id, "edit", ExpenseHistory.Actor.of(memberId), existing, ledger.expense(id));
         });
         return ledger.expense(id);
     }
 
-    /** Deleting a generated entry leaves a skip row so opening the month again does not bring it back. */
+    /** As the admin. */
     public void deleteExpense(long id) {
+        deleteExpense(id, null);
+    }
+
+    /**
+     * Soft delete: the row stays (deleted_at set) with its shares and history, but counts nowhere any more. Deleting a
+     * generated entry also leaves a skip row so opening the month again does not bring it back.
+     */
+    public void deleteExpense(long id, Long memberId) {
         Expense existing = ledger.expense(id);
         tx.executeWithoutResult(st -> {
             if (existing.recurringId() != null && existing.recurringMonth() != null) {
                 jdbc.sql("INSERT OR IGNORE INTO budget_recurring_skips (recurring_id, month) VALUES (?, ?)")
                         .params(existing.recurringId(), existing.recurringMonth()).update();
             }
-            jdbc.sql("DELETE FROM budget_expenses WHERE id = ?").param(id).update();
+            int n = jdbc.sql("UPDATE budget_expenses SET deleted_at = ?, version = version + 1 WHERE id = ? AND deleted_at IS NULL")
+                    .params(history.now(), id).update();
+            if (n == 0) {
+                throw new NoSuchElementException("No such expense");
+            }
+            history.record(id, "delete", ExpenseHistory.Actor.of(memberId), existing, null);
         });
+    }
+
+    /** The change history of one entry, oldest first; a deleted entry keeps its history. */
+    public List<BudgetModels.HistoryEntry> expenseHistory(long id) {
+        return history.of(id);
     }
 
     // ---------------------------------------------------------------- recurring
