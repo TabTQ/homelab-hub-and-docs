@@ -13,7 +13,10 @@
     "build:docs-internal": "vite build --config vite.docs-internal.config.ts && node scripts/check-docs-internal-bundle.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "review:mocks": "vitest run --config vitest.review.config.ts"
+    "review:mocks": "vitest run --config vitest.review.config.ts",
+    "lint": "oxlint -c .oxlintrc.json --deny-warnings src scripts e2e",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css,js,json}\" \"scripts/**/*.mjs\" \"e2e/**/*.mjs\" \"*.{ts,json}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css,js,json}\" \"scripts/**/*.mjs\" \"e2e/**/*.mjs\" \"*.{ts,json}\""
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
